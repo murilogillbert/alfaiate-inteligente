@@ -1,0 +1,6 @@
+ii  cudnn-local-repo-ubuntu2004-9.6.0          1.0-1                                 amd64        cudnn-local repository configuration files
+ii  cudnn9-cuda-11                             9.6.0.74-1                            amd64        NVIDIA cuDNN for CUDA 11
+ii  cudnn9-cuda-11-8                           9.6.0.74-1                            amd64        NVIDIA cuDNN for CUDA 11.8
+ii  libcudnn9-cuda-11                          9.6.0.74-1                            amd64        cuDNN runtime libraries for CUDA 11.8
+ii  libcudnn9-dev-cuda-11                      9.6.0.74-1                            amd64        cuDNN development headers and symlinks for CUDA 11.8
+ii  libcudnn9-static-cuda-11                   9.6.0.74-1                            amd64        cuDNN static libraries for CUDA 11.8
