@@ -1,0 +1,1 @@
+deb [signed-by=/usr/share/keyrings/cudnn-local-516BB232-keyring.gpg] file:///var/cudnn-local-repo-ubuntu2004-9.6.0 /

@@ -1,6 +1,7 @@
 import sys
 import os
 import os.path as osp
+import json  # Import json module
 
 os.environ['PYOPENGL_PLATFORM'] = 'egl'
 
@@ -79,6 +80,16 @@ def main(
             compute_height=True
         )['measurements']
 
+        # Save measurements to a JSON file
+        measurements_dict = {
+            key: {
+                'value': value['tensor'].item(),
+                'unit': 'kg' if key == 'mass' else 'm'
+            } for key, value in measurements.items()
+        }
+        json_output_path = osp.join(demo_output_folder, npz_file.replace('.npz', '.json'))
+        with open(json_output_path, 'w') as json_file:
+            json.dump(measurements_dict, json_file, indent=4)
 
         # Render the 3D body mesh
         if render:
