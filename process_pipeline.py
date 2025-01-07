@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import time
 
 
 def run_command(command):
@@ -17,7 +18,9 @@ def move_file(src, dest):
 
 
 def main():
-    """Automatiza o fluxo de processamento completo."""
+    """Automatiza o fluxo de processamento completo e mede o tempo de execução."""
+    start_time = time.time()  # Início do timer
+
     base_dir = os.getcwd()
     openpose_dir = os.path.join(base_dir, "openpose")
     shapy_dir = os.path.join(base_dir, "shapy")
@@ -44,39 +47,35 @@ def main():
     if not json_files:
         raise FileNotFoundError("Nenhum arquivo JSON foi gerado pelo OpenPose!")
 
-    # Passo 2: Mover os arquivos JSON e imagens para as pastas do Shapy
+    # Identificar arquivos de imagem correspondentes
     image_files = [f for f in os.listdir(openpose_image_dir) if f.endswith('.jpg')]
     print("Imagens encontradas:", image_files)
 
-    # Mapear as associações JSON -> Imagem
+    # Verificar mapeamento entre imagens e JSONs
     file_mapping = []
     for json_file in json_files:
-        matching_image = next((img for img in image_files if img.startswith(json_file.replace('.json', ''))), None)
-
+        matching_image = next((img for img in image_files if os.path.splitext(img)[0] == os.path.splitext(json_file)[0]), None)
         if not matching_image:
             raise FileNotFoundError(f"Nenhuma imagem correspondente encontrada para o JSON {json_file}!")
-
         file_mapping.append((json_file, matching_image))
 
-    # Processar os mapeamentos e mover os arquivos
+    # Mover os arquivos para os diretórios finais
     for json_file, matching_image in file_mapping:
-        # Caminho do JSON gerado pelo OpenPose
+        # Caminho do JSON
         json_src = os.path.join(openpose_output_json, json_file)
-
-        # Renomear o JSON com o mesmo nome base da imagem
-        new_json_name = matching_image.replace('.jpg', '.json')
-        new_json_path = os.path.join(openpose_output_json, new_json_name)
-        os.rename(json_src, new_json_path)
+        if not os.path.exists(json_src):
+            raise FileNotFoundError(f"O arquivo JSON {json_src} não foi encontrado!")
 
         # Caminho da imagem correspondente
         image_src = os.path.join(openpose_image_dir, matching_image)
-
-        # Verificar a existência antes de mover
         if not os.path.exists(image_src):
             raise FileNotFoundError(f"A imagem {matching_image} não existe no caminho {image_src}!")
 
-        # Mover JSON e imagem para as pastas do Shapy
-        move_file(new_json_path, os.path.join(shapy_json_dir, new_json_name))
+        # Mover arquivos para os diretórios do Shapy
+        print(f"Moving JSON: {json_src} -> {os.path.join(shapy_json_dir, json_file)}")
+        move_file(json_src, os.path.join(shapy_json_dir, json_file))
+
+        print(f"Moving Image: {image_src} -> {os.path.join(shapy_image_dir, matching_image)}")
         move_file(image_src, os.path.join(shapy_image_dir, matching_image))
 
     # Passo 3: Executar o regressor do Shapy
@@ -111,8 +110,6 @@ def main():
     meas_script_dir = os.path.join(shapy_dir, "measurements")
     meas_script = os.path.join(meas_script_dir, "virtual_measurements.py")
 
-    # Alterar para o diretório measurements
-    original_cwd = os.getcwd()
     os.chdir(meas_script_dir)
     try:
         run_command(
@@ -122,6 +119,11 @@ def main():
         )
     finally:
         os.chdir(original_cwd)
+
+    # Fim do timer
+    end_time = time.time()
+    elapsed_time = end_time - start_time
+    print(f"Tempo total de execução: {elapsed_time:.2f} segundos")
 
 
 if __name__ == "__main__":
