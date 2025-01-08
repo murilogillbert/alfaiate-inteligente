@@ -42,4 +42,8 @@ def process_image():
         return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
+<<<<<<< HEAD
     app.run(debug=True)
+=======
+    app.run(debug=True)
+>>>>>>> 0787530660b1a3ac0519743e4dd7794b4681eed2
