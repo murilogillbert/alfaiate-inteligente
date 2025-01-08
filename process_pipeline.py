@@ -17,7 +17,7 @@ def move_file(src, dest):
     shutil.move(src, dest)
 
 
-def main():
+def process_pipeline():
     """Automatiza o fluxo de processamento completo e mede o tempo de execução."""
     start_time = time.time()  # Início do timer
 
@@ -124,7 +124,11 @@ def main():
     end_time = time.time()
     elapsed_time = end_time - start_time
     print(f"Tempo total de execução: {elapsed_time:.2f} segundos")
+    return elapsed_time
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        process_pipeline()
+    except Exception as e:
+        print(f"Erro durante o processamento: {str(e)}")
