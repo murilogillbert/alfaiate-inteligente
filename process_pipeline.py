@@ -131,8 +131,4 @@ if __name__ == "__main__":
     try:
         process_pipeline()
     except Exception as e:
-<<<<<<< HEAD
         print(f"Erro durante o processamento: {str(e)}")
-=======
-        print(f"Erro durante o processamento: {str(e)}")
->>>>>>> 0787530660b1a3ac0519743e4dd7794b4681eed2
