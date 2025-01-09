@@ -2,6 +2,7 @@ from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
 import os
 import time
+import json
 from process_pipeline import process_pipeline as run_pipeline  # Importa o pipeline existente
 
 app = Flask(__name__)
@@ -11,11 +12,12 @@ CORS(app)
 
 # Caminho da pasta para salvar as imagens recebidas
 UPLOAD_FOLDER = os.path.join(os.getcwd(), "openpose/examples/media")
+JSON_OUTPUT_FOLDER = os.path.join(os.getcwd(), "shapy/samples/virtual_measurements")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 @app.route('/process', methods=['POST'])
 def process_image():
-    """Recebe uma imagem, salva e inicia o pipeline de processamento."""
+    """Recebe uma imagem, salva, executa o pipeline e retorna o JSON gerado."""
     if 'image' not in request.files:
         return jsonify({"error": "Nenhuma imagem foi enviada."}), 400
 
@@ -35,11 +37,23 @@ def process_image():
         run_pipeline()
         elapsed_time = time.time() - start_time
 
+        # Localizar o JSON gerado
+        json_filename = os.path.splitext(file.filename)[0] + ".json"
+        json_path = os.path.join(JSON_OUTPUT_FOLDER, json_filename)
+        
+        if not os.path.exists(json_path):
+            raise FileNotFoundError(f"JSON de saída não encontrado: {json_path}")
+        
+        # Ler o conteúdo do JSON gerado
+        with open(json_path, 'r') as json_file:
+            json_data = json.load(json_file)
+
+        # Retornar o JSON como resposta
         return jsonify({
             "message": "Processamento concluído com sucesso!",
             "execution_time": f"{elapsed_time:.2f} segundos",
             "processed_image": file.filename,
-            "output_folder": "openpose/examples/media"
+            "measurements": json_data
         }), 200
     except Exception as e:
         print(f"Erro durante o processamento: {str(e)}")

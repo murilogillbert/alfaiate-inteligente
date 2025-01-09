@@ -120,11 +120,6 @@ def process_pipeline():
     finally:
         os.chdir(original_cwd)
 
-    # Fim do timer
-    end_time = time.time()
-    elapsed_time = end_time - start_time
-    print(f"Tempo total de execução: {elapsed_time:.2f} segundos")
-    return elapsed_time
 
 
 if __name__ == "__main__":
