@@ -60,7 +60,6 @@ def process_image():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/api/javascript", methods=["GET"])
-@app.route("/api/javascript", methods=["GET"])
 def get_javascript():
     js_code = """
     (function () {
@@ -236,3 +235,4 @@ def get_javascript():
 
 if __name__ == '__main__':
     app.run(debug=True)
+    
