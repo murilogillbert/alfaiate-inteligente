@@ -60,85 +60,176 @@ def process_image():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/api/javascript", methods=["GET"])
+@app.route("/api/javascript", methods=["GET"])
 def get_javascript():
     js_code = """
-    (function() {
-        // Add a floating button to the page
-        const button = document.createElement('button');
-        button.innerText = 'Open Modal';
-        button.style.position = 'fixed';
-        button.style.bottom = '20px';
-        button.style.right = '20px';
-        button.style.padding = '10px 20px';
-        button.style.backgroundColor = '#007bff';
-        button.style.color = '#fff';
-        button.style.border = 'none';
-        button.style.borderRadius = '5px';
-        button.style.cursor = 'pointer';
-        document.body.appendChild(button);
+    (function () {
+        const state = {
+            currentPage: 1,
+        };
 
-        // Create modal structure
-        const modal = document.createElement('div');
-        modal.style.position = 'fixed';
-        modal.style.top = '50%';
-        modal.style.left = '50%';
-        modal.style.transform = 'translate(-50%, -50%)';
-        modal.style.backgroundColor = '#fff';
-        modal.style.padding = '20px';
-        modal.style.boxShadow = '0 4px 8px rgba(0, 0, 0, 0.1)';
-        modal.style.borderRadius = '8px';
-        modal.style.display = 'none';
-        modal.style.zIndex = '1000';
-        modal.innerHTML = `
-            <h2>Upload your image</h2>
-            <input type="file" id="imageInput" />
-            <button id="submitImage">Submit</button>
-            <div id="response" style="margin-top: 20px; color: #333;"></div>
-        `;
-        document.body.appendChild(modal);
+        // Cria o botão flutuante
+        const createButton = () => {
+            const button = document.createElement('div');
+            button.id = 'floatingButton';
+            button.innerText = '+';
+            button.style.cssText = ''
+                + 'position: fixed;'
+                + 'bottom: 20px;'
+                + 'right: 20px;'
+                + 'width: 60px;'
+                + 'height: 60px;'
+                + 'background-color: #007bff;'
+                + 'color: #fff;'
+                + 'border-radius: 50%;'
+                + 'display: flex;'
+                + 'align-items: center;'
+                + 'justify-content: center;'
+                + 'cursor: pointer;'
+                + 'font-size: 24px;'
+                + 'box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);';
+            button.addEventListener('click', toggleWidget);
+            return button;
+        };
 
-        // Open modal on button click
-        button.addEventListener('click', () => {
-            modal.style.display = 'block';
-        });
+        // Cria a janela expansível
+        const createWidget = () => {
+            const widget = document.createElement('div');
+            widget.id = 'floatingWidget';
+            widget.style.cssText = ''
+                + 'position: fixed;'
+                + 'bottom: 90px;'
+                + 'right: 20px;'
+                + 'width: 350px;'
+                + 'background-color: #fff;'
+                + 'border-radius: 8px;'
+                + 'box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);'
+                + 'display: none;'
+                + 'z-index: 1000;';
+            widget.innerHTML = `
+                <div id="widgetContent" style="padding: 20px; font-family: Arial, sans-serif;">
+                    <!-- Página 1 -->
+                    <div class="page" data-page="1">
+                        <h2>Alfaiate Inteligente</h2>
+                        <p>Uma foto sua, uma roupa perfeita!</p>
+                        <img src="https://via.placeholder.com/300" alt="Demonstração" style="width: 100%; border-radius: 5px;" />
+                        <button id="startButton" style="margin-top: 10px; padding: 10px 15px; background-color: #007bff; color: #fff; border: none; border-radius: 5px; cursor: pointer;">Começar</button>
+                    </div>
+                    <!-- Página 2 -->
+                    <div class="page" data-page="2" style="display: none;">
+                        <h3>Instruções para a Foto</h3>
+                        <p>Tire uma foto em um lugar bem iluminado, com roupas ajustadas.</p>
+                        <img src="https://via.placeholder.com/300" alt="Demonstração de Pose" style="width: 100%; border-radius: 5px;" />
+                        <button id="nextToPhotoButton" style="margin-top: 10px; padding: 10px 15px; background-color: #007bff; color: #fff; border: none; border-radius: 5px; cursor: pointer;">Vamos tirar a foto</button>
+                    </div>
+                    <!-- Página 3 -->
+                    <div class="page" data-page="3" style="display: none;">
+                        <h3>Envie sua Foto</h3>
+                        <input type="file" id="photoInput" style="margin: 10px 0; display: block;" accept="image/*" />
+                        <button id="sendPhotoButton" style="padding: 10px 15px; background-color: #007bff; color: #fff; border: none; border-radius: 5px; cursor: pointer;">Enviar Imagem</button>
+                    </div>
+                    <!-- Página 4 -->
+                    <div class="page" data-page="4" style="display: none;">
+                        <h3>Processando...</h3>
+                        <div id="loadingAnimation" style="text-align: center; margin-top: 20px;">
+                            <span style="font-size: 24px;">⏳</span>
+                        </div>
+                    </div>
+                    <!-- Página 5 -->
+                    <div class="page" data-page="5" style="display: none;">
+                        <h3>Resultados</h3>
+                        <div id="results" style="margin: 10px 0; font-size: 14px; color: #333;"></div>
+                        <button id="bestClothesButton" style="margin-top: 10px; padding: 10px 15px; background-color: #007bff; color: #fff; border: none; border-radius: 5px; cursor: pointer;">Melhores Roupas</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(widget);
+            return widget;
+        };
 
-        // Handle image submission
-        const submitButton = modal.querySelector('#submitImage');
-        submitButton.addEventListener('click', async () => {
-            const imageInput = modal.querySelector('#imageInput');
-            const responseDiv = modal.querySelector('#response');
-            
-            if (imageInput.files.length > 0) {
+        // Alterna entre expandir/retrair o widget
+        const toggleWidget = () => {
+            const widget = document.querySelector('#floatingWidget');
+            if (widget) {
+                widget.style.display = widget.style.display === 'none' ? 'block' : 'none';
+            }
+        };
+
+        // Troca de página
+        const switchPage = (pageNumber) => {
+            const pages = document.querySelectorAll('.page');
+            pages.forEach((page) => {
+                page.style.display = page.getAttribute('data-page') === String(pageNumber) ? 'block' : 'none';
+            });
+            state.currentPage = pageNumber;
+        };
+
+        // Lida com o envio da imagem para a API
+        const handleImageSubmission = async () => {
+            const imageInput = document.querySelector('#photoInput');
+            const responseDiv = document.querySelector('#results');
+
+            if (imageInput && imageInput.files.length > 0) {
                 const formData = new FormData();
                 formData.append('image', imageInput.files[0]);
+
+                switchPage(4); // Página de Loading
 
                 try {
                     const response = await fetch('http://127.0.0.1:5000/process', {
                         method: 'POST',
-                        body: formData
+                        body: formData,
                     });
 
                     if (response.ok) {
                         const jsonResponse = await response.json();
-                        responseDiv.innerText = JSON.stringify(jsonResponse, null, 2);
+
+                        // Formata os resultados
+                        const measurements = jsonResponse.measurements;
+                        responseDiv.innerHTML = `
+                            <p><strong>Tempo de Execução:</strong> ${jsonResponse.execution_time}</p>
+                            <p><strong>Imagem Processada:</strong> ${jsonResponse.processed_image}</p>
+                            <p><strong>Medidas:</strong></p>
+                            <ul>
+                                <li>Altura: ${(measurements.height.value * 100).toFixed(2)} cm</li>
+                                <li>Peito: ${(measurements.chest.value * 100).toFixed(2)} cm</li>
+                                <li>Cintura: ${(measurements.waist.value * 100).toFixed(2)} cm</li>
+                                <li>Quadril: ${(measurements.hips.value * 100).toFixed(2)} cm</li>
+                                <li>Massa: ${measurements.mass.value.toFixed(2)} kg</li>
+                            </ul>
+                        `;
+
+                        switchPage(5); // Página de Resultados
                     } else {
-                        const errorResponse = await response.json();
-                        responseDiv.innerText = `Error: ${errorResponse.error}`;
+                        responseDiv.innerText = `Erro ao processar a imagem.`;
                     }
                 } catch (error) {
-                    responseDiv.innerText = `Error: ${error.message}`;
+                    responseDiv.innerText = `Erro: ${error.message}`;
                 }
             } else {
-                alert('Please select an image!');
+                alert('Por favor, selecione uma imagem!');
             }
-        });
+        };
 
-        // Close modal on outside click
-        window.addEventListener('click', (e) => {
-            if (e.target === modal) {
-                modal.style.display = 'none';
-            }
-        });
+        // Inicializa o widget
+        const initWidget = () => {
+            const button = createButton();
+            document.body.appendChild(button);
+
+            const widget = createWidget();
+
+            // Eventos de navegação
+            document.querySelector('#startButton').addEventListener('click', () => switchPage(2));
+            document.querySelector('#nextToPhotoButton').addEventListener('click', () => switchPage(3));
+            document.querySelector('#sendPhotoButton').addEventListener('click', handleImageSubmission);
+        };
+
+        // Garante que o script execute após o carregamento da página
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initWidget);
+        } else {
+            initWidget();
+        }
     })();
     """
     return Response(js_code, mimetype="application/javascript")
