@@ -11,35 +11,33 @@ from loguru import logger
 
 Tensor = NewType('Tensor', torch.Tensor)
 
-
 class BodyMeasurements(nn.Module):
-
-    # The density of the human body is 985 kg / m^3
+    # A densidade do corpo humano: 985 kg/m^3
     DENSITY = 985
 
     def __init__(self, cfg, **kwargs):
-        '''
-        Computes body measurements based on input mesh and predefined configurations.
-        Loads measurement definitions and mesh vertices from YAML files.
-        '''
+        """
+        Inicializa o módulo que computa medições do corpo a partir de uma malha.
+        Carrega as definições e os vértices dos YAMLs.
+        """
         super(BodyMeasurements, self).__init__()
 
         meas_definition_path = cfg.get('meas_definition_path', '')
-        meas_definition_path = osp.expanduser(
-            osp.expandvars(meas_definition_path))
+        meas_definition_path = osp.expanduser(osp.expandvars(meas_definition_path))
         meas_vertices_path = cfg.get('meas_vertices_path', '')
-        meas_vertices_path = osp.expanduser(
-            osp.expandvars(meas_vertices_path))
+        meas_vertices_path = osp.expanduser(osp.expandvars(meas_vertices_path))
 
         with open(meas_definition_path, 'r') as f:
-            measurements_definitions = yaml.safe_load(f)
+            self.measurements_definitions = yaml.safe_load(f)
 
+        # Carrega os vértices de medições
         with open(meas_vertices_path, 'r') as f:
             meas_vertices = yaml.safe_load(f)
+        self.meas_vertices = meas_vertices
 
-        # Define vertices for height computation (head top and left heel)
-        head_top = meas_vertices['HeadTop']
-        left_heel = meas_vertices['HeelLeft']
+        # Define vértices para o cálculo da altura (topo da cabeça e calcanhar esquerdo)
+        head_top = self.meas_vertices['HeadTop']
+        left_heel = self.meas_vertices['HeelLeft']
 
         self.head_top_face_idx = head_top['face_idx']
         self.left_heel_face_idx = left_heel['face_idx']
@@ -50,14 +48,15 @@ class BodyMeasurements(nn.Module):
         left_heel_bc = torch.tensor(left_heel['bc'], dtype=torch.float32)
         self.register_buffer('left_heel_bc', left_heel_bc)
 
-        # Define periphery (circumference) measurements
+        # Define medições de perímetro (circunferência) para diversas regiões
         self.periphery_data = {}
-        for name, action_key in [('chest', 'CW_p'), ('waist', 'BW_p'), ('hips', 'IW_p'),
-                                 ('under_bust', 'UB_p'), ('head', 'Head_p')]:
-            action = measurements_definitions.get(action_key, None)
+        for name, action_key in [('chest', 'CW_p'), ('waist', 'BW_p'),
+                                 ('hips', 'IW_p'), ('under_bust', 'UB_p'),
+                                 ('head', 'Head_p')]:
+            action = self.measurements_definitions.get(action_key, None)
             if action is None:
                 continue
-            periphery_data = meas_vertices[action[0]]
+            periphery_data = self.meas_vertices[action[0]]
             self.periphery_data[name] = {
                 'face_idx': periphery_data['face_idx'],
                 'bcs': torch.tensor(periphery_data['bc'], dtype=torch.float32)
@@ -67,72 +66,90 @@ class BodyMeasurements(nn.Module):
         max_collisions = cfg.get('max_collisions', 256)
         self.isect_module = MeshMeshIntersection(max_collisions=max_collisions)
 
+        # Pré-computa o plano base (vértices e faces) para _get_plane_at_heights.
+        # Esses vértices não dependem da altura e serão ajustados a cada chamada.
+        base_plane = torch.tensor(
+            [[-1., 0, -1],
+             [ 1., 0, -1],
+             [ 1., 0,  1],
+             [-1., 0,  1]],
+            dtype=torch.float32
+        )
+        self.register_buffer('base_plane', base_plane)
+        base_faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.long)
+        self.register_buffer('base_faces', base_faces)
+
     def extra_repr(self) -> str:
         return f'Human Body Density: {self.DENSITY}'
 
     def _get_plane_at_heights(self, height: Tensor) -> Tuple[Tensor, Tensor, Tensor]:
-        '''
-        Generates a horizontal plane at a specified height for collision detection.
-        '''
+        """
+        Gera um plano horizontal para cada amostra usando o buffer pré-computado.
+        :param height: Tensor de shape (batch_size,) com a altura desejada para o plano.
+        :return: Tuple (verts, faces, verts_faces)
+        """
         device = height.device
         batch_size = height.shape[0]
+        # Expande o plano base para o batch: (4,3) -> (batch_size, 4, 3)
+        verts = self.base_plane.unsqueeze(0).expand(batch_size, -1, -1).clone()
+        # Ajusta a coordenada Y com a altura de cada amostra
+        verts[:, :, 1] = height.view(-1, 1)
+        faces = self.base_faces  # Faces permanecem constantes
+        verts_faces = verts[:, faces]  # Shape: (batch_size, 2, 3, 3)
+        return verts, faces, verts_faces
 
-        verts = torch.tensor(
-            [[-1., 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]],
-            device=device).unsqueeze(dim=0).expand(batch_size, -1, -1).clone()
-        verts[:, :, 1] = height.reshape(batch_size, -1)
-        faces = torch.tensor([[0, 1, 2], [0, 2, 3]], device=device, dtype=torch.long)
-
-        return verts, faces, verts[:, faces]
-
-    def compute_peripheries(
-        self,
-        triangles: Tensor,
-        peripheries_to_compute: Dict[str, bool]
-    ) -> Dict[str, Tensor]:
-        '''
-        Computes circumferences (peripheries) such as chest, waist, hips, under-bust, and head.
-        '''
+    def compute_peripheries(self, triangles: Tensor, peripheries_to_compute: Dict[str, bool]) -> Dict[str, Tensor]:
+        """
+        Computa as medidas de perímetro (circunferências) para regiões como chest, waist, hips, under_bust e head.
+        """
         output = {}
         for name, data in self.periphery_data.items():
             if not peripheries_to_compute.get(name, False):
                 continue
 
             face_index = data['face_idx']
-            bcs = data['bcs']
+            bcs = data['bcs'].to(triangles.device)
 
+            # Calcula a posição do vértice ponderado pelo barycentrico
             vertex = (triangles[:, face_index] * bcs.reshape(1, 3, 1)).sum(axis=1)
+            # Gera o plano na altura do vértice (apenas a coordenada Y é relevante)
             _, _, plane_tris = self._get_plane_at_heights(vertex[:, 1])
 
             with torch.no_grad():
                 collision_faces, collision_bcs = self.isect_module(plane_tris, triangles)
 
+            # Seleciona os triângulos que colidiram
             selected_triangles = triangles.view(-1, 3, 3)[
                 (collision_faces + torch.arange(triangles.shape[0]).view(-1, 1).to(triangles.device) * triangles.shape[1]).reshape(-1)
             ].reshape(triangles.shape[0], -1, 3, 3)
 
-            points = (selected_triangles[:, :, None] * collision_bcs[:, :, :, :, None]).sum(
-                dim=-2).reshape(triangles.shape[0], -1, 2, 3)
+            # Calcula os pontos de interseção na forma ponderada
+            points = (selected_triangles[:, :, None] * collision_bcs[:, :, :, :, None]).sum(dim=-2)
+            # Redimensiona para (batch_size, num_points, 2, 3) e pega apenas as coordenadas X e Z
+            points = points.reshape(triangles.shape[0], -1, 2, 3)
 
+            # Para o cálculo do convex hull, converte para CPU e NumPy
             np_points = points.detach().cpu().numpy()
             collision_faces = collision_faces.detach().cpu().numpy()
 
             output[name] = {'tensor': []}
             for ii in range(triangles.shape[0]):
                 valid_face_idxs = np.where(collision_faces[ii] > 0)[0]
-                points_in_plane = np_points[ii, valid_face_idxs, :, :, [0, 2]].reshape(-1, 2)
-                hull = ConvexHull(points_in_plane)
-                meas_value = sum(np.sqrt(((hull.points[hull.simplices[:, 1]] - hull.points[hull.simplices[:, 0]]) ** 2).sum(axis=1)))
+                points_in_plane = np_points[ii, valid_face_idxs, :, :][:, :, [0, 2]].reshape(-1, 2)
+                if points_in_plane.shape[0] < 3:
+                    meas_value = 0.0
+                else:
+                    hull = ConvexHull(points_in_plane)
+                    diffs = hull.points[hull.simplices[:, 1]] - hull.points[hull.simplices[:, 0]]
+                    meas_value = np.sum(np.linalg.norm(diffs, axis=1))
                 output[name]['tensor'].append(meas_value)
-
-            output[name]['tensor'] = torch.tensor(output[name]['tensor'], dtype=torch.float32)
-
+            output[name]['tensor'] = torch.tensor(output[name]['tensor'], dtype=torch.float32, device=triangles.device)
         return output
 
     def compute_height(self, shaped_triangles: Tensor) -> Tensor:
-        '''
-        Computes the height by finding the vertical distance between the head top and the heel.
-        '''
+        """
+        Computa a altura como a distância vertical entre o topo da cabeça e o calcanhar esquerdo.
+        """
         head_top_tri = shaped_triangles[:, self.head_top_face_idx]
         head_top = (head_top_tri * self.head_top_bc.reshape(1, 3, 1)).sum(dim=1)
 
@@ -142,9 +159,9 @@ class BodyMeasurements(nn.Module):
         return torch.abs(head_top[:, 1] - left_heel[:, 1])
 
     def compute_mass(self, tris: Tensor) -> Tensor:
-        '''
-        Computes mass based on volume and density.
-        '''
+        """
+        Computa a massa com base no volume da malha e na densidade.
+        """
         x, y, z = tris[:, :, :, 0], tris[:, :, :, 1], tris[:, :, :, 2]
         volume = (torch.abs(
             -x[:, :, 2] * y[:, :, 1] * z[:, :, 0] +
@@ -156,17 +173,28 @@ class BodyMeasurements(nn.Module):
         ).sum(dim=1) / 6.0)
         return volume * self.DENSITY
 
-    def forward(
-        self,
-        triangles: Tensor,
-        compute_mass: bool = True,
-        compute_height: bool = True,
-        peripheries_to_compute: Dict[str, bool] = None,
-        **kwargs
-    ):
-        '''
-        Computes all requested measurements and returns a structured dictionary.
-        '''
+    def compute_linear_distance(self, triangles: Tensor, landmark1: dict, landmark2: dict) -> Tensor:
+        """
+        Computa a distância euclidiana entre dois marcos definidos nos vértices.
+        """
+        device = triangles.device
+        face_idx1 = landmark1['face_idx']
+        bc1 = torch.tensor(landmark1['bc'], dtype=torch.float32, device=device)
+        face_idx2 = landmark2['face_idx']
+        bc2 = torch.tensor(landmark2['bc'], dtype=torch.float32, device=device)
+        point1 = (triangles[:, face_idx1] * bc1.reshape(1, 3, 1)).sum(dim=1)
+        point2 = (triangles[:, face_idx2] * bc2.reshape(1, 3, 1)).sum(dim=1)
+        return torch.norm(point1 - point2, dim=1)
+
+    def forward(self,
+                triangles: Tensor,
+                compute_mass: bool = True,
+                compute_height: bool = True,
+                peripheries_to_compute: Dict[str, bool] = None,
+                **kwargs):
+        """
+        Computa todas as medições solicitadas e retorna um dicionário estruturado.
+        """
         measurements = {}
         if compute_mass:
             measurements['mass'] = {'tensor': self.compute_mass(triangles)}
@@ -179,5 +207,30 @@ class BodyMeasurements(nn.Module):
 
         periphery_results = self.compute_peripheries(triangles, peripheries_to_compute)
         measurements.update(periphery_results)
+
+        # Exemplo de medições lineares adicionais
+        if 'ShoulderApose' in self.meas_vertices and 'Crotch' in self.meas_vertices:
+            body_length = self.compute_linear_distance(triangles,
+                                                       self.meas_vertices['ShoulderApose'],
+                                                       self.meas_vertices['Crotch'])
+            measurements['body_length'] = {'tensor': body_length}
+
+        if 'ShoulderRight' in self.meas_vertices and 'WristRight' in self.meas_vertices:
+            arm_length = self.compute_linear_distance(triangles,
+                                                      self.meas_vertices['ShoulderRight'],
+                                                      self.meas_vertices['WristRight'])
+            measurements['arm_length'] = {'tensor': arm_length}
+
+        if 'ShoulderLeft' in self.meas_vertices and 'ShoulderRight' in self.meas_vertices:
+            shoulder_width = self.compute_linear_distance(triangles,
+                                                           self.meas_vertices['ShoulderLeft'],
+                                                           self.meas_vertices['ShoulderRight'])
+            measurements['shoulder_width'] = {'tensor': shoulder_width}
+
+        if 'Crotch' in self.meas_vertices and 'HeelLeft' in self.meas_vertices:
+            leg_length = self.compute_linear_distance(triangles,
+                                                      self.meas_vertices['Crotch'],
+                                                      self.meas_vertices['HeelLeft'])
+            measurements['leg_length'] = {'tensor': leg_length}
 
         return {'measurements': measurements}

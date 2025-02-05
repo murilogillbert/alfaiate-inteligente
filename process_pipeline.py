@@ -83,7 +83,7 @@ def process_pipeline():
     os.chdir(os.path.join(shapy_dir, "regressor"))
     try:
         run_command(
-            f"python3.10 demo.py --save-vis true --save-params true --save-mesh true "
+            f"python3.10 demo.py "
             f"--split test --datasets openpose --output-folder samples/shapy_fit/ "
             f"--exp-cfg configs/b2a_expose_hrnet_demo.yaml --exp-opts output_folder=../data/trained_models/shapy/SHAPY_A "
             f"part_key=pose datasets.pose.openpose.data_folder=../samples "
@@ -120,6 +120,10 @@ def process_pipeline():
     finally:
         os.chdir(original_cwd)
 
+    # Final do processamento: calcula e exibe o tempo total
+    end_time = time.time()
+    total_time = end_time - start_time
+    print(f"\nProcessamento concluído em {total_time:.2f} segundos.")
 
 
 if __name__ == "__main__":

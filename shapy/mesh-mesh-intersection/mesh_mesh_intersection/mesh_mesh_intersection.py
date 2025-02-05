@@ -34,7 +34,7 @@ class MeshMeshIntersectionFunction(autograd.Function):
     @staticmethod
     @torch.no_grad()
     def forward(ctx, query_triangles, target_triangles, print_timings=False,
-                max_collisions=32,
+                max_collisions=128,
                 *args, **kwargs):
         outputs = mesh_mesh_intersect_cuda.mesh_to_mesh_forward(
             query_triangles, target_triangles, print_timings=print_timings,
@@ -50,7 +50,7 @@ class MeshMeshIntersectionFunction(autograd.Function):
 
 class MeshMeshIntersection(nn.Module):
 
-    def __init__(self, max_collisions=32):
+    def __init__(self, max_collisions=128):
         super(MeshMeshIntersection, self).__init__()
         self.max_collisions = max_collisions
         #  MeshMeshIntersectionFunction.max_collisions = self.max_collisions

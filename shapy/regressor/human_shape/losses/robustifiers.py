@@ -1,6 +1,4 @@
-from __future__ import print_function
-from __future__ import absolute_import
-from __future__ import division
+from __future__ import print_function, absolute_import, division
 
 import sys
 import time
@@ -20,7 +18,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-def build_robustifier(robustifier_type: str = None, **kwargs) -> nn.Module:
+def build_robustifier(robustifier_type: Optional[str] = None, **kwargs) -> Optional[nn.Module]:
+    """
+    Cria e retorna um módulo robustificador com base no tipo especificado.
+    Se robustifier_type for None ou 'none', retorna None.
+    """
     if robustifier_type is None or robustifier_type == 'none':
         return None
     elif robustifier_type == 'gmof':
@@ -35,69 +37,56 @@ def build_robustifier(robustifier_type: str = None, **kwargs) -> nn.Module:
 
 class GMOF(nn.Module):
     def __init__(self, rho: float = 100, **kwargs) -> None:
-        super(GMOF, self).__init__()
+        """
+        Robustificador baseado no GMof loss.
+        """
+        super().__init__()
         self.rho = rho
 
-    def extra_repr(self):
+    def extra_repr(self) -> str:
         return f'Rho = {self.rho}'
 
-    def forward(self, residual):
+    def forward(self, residual: torch.Tensor) -> torch.Tensor:
         squared_residual = residual.pow(2)
+        # Retorna a fração (squared_residual / (squared_residual + rho^2))
         return torch.div(squared_residual, squared_residual + self.rho ** 2)
 
 
 class Charbonnier(nn.Module):
     def __init__(self, epsilon: float = 1e-6, **kwargs) -> None:
-        super(Charbonnier, self).__init__()
+        """
+        Robustificador baseado na Charbonnier loss.
+        """
+        super().__init__()
         self.epsilon = epsilon
 
     def extra_repr(self) -> str:
         return f'Epsilon = {self.epsilon}'
 
     def forward(self, residual: torch.Tensor) -> torch.Tensor:
-        return (residual.pow(2) + self.epsilon ** 2).sqrt()
+        return torch.sqrt(residual.pow(2) + self.epsilon ** 2)
 
 
 class Wing(nn.Module):
-    ''' Implements the Wing loss
-
-        First used in:
-        @inproceedings{feng2018wing,
-          title={Wing loss for robust facial landmark
-          localisation with convolutional neural networks},
-          author={Feng, Zhen-Hua and Kittler, Josef and
-          Awais, Muhammad and Huber, Patrik and Wu, Xiao-Jun},
-          booktitle={Proceedings of the IEEE Conference on Computer Vision and
-          Pattern Recognition},
-          pages={2235--2245},
-          year={2018}
-        }
-    '''
-
-    def __init__(
-        self,
-        threshold: float = 0.1,
-        scale: float = 1.0,
-        epsilon: float = 2.0,
-        **kwargs
-    ) -> None:
-        super(Wing, self).__init__()
-        self.scale = scale
+    """
+    Implementa a Wing loss, conforme descrita em:
+    Feng, Zhen-Hua et al. "Wing loss for robust facial landmark localisation with convolutional neural networks." CVPR 2018.
+    """
+    def __init__(self, threshold: float = 0.1, scale: float = 1.0, epsilon: float = 2.0, **kwargs) -> None:
+        super().__init__()
         self.threshold = threshold
-        self.constant = self.threshold - threshold * np.log(
-            1 + self.threshold / self.scale)
+        self.scale = scale
+        # A constante é definida para garantir a continuidade da função
+        self.constant = self.threshold - self.threshold * np.log(1 + self.threshold / self.scale)
 
     def extra_repr(self) -> str:
-        msg = []
-        msg.append(f'Threshold: {self.threshold}')
-        msg.append(f'Constant: {self.constant}')
-        msg.append(f'Scale: {self.scale}')
-        return '\n'.join(msg)
+        return f'Threshold: {self.threshold}\nConstant: {self.constant}\nScale: {self.scale}'
 
     def forward(self, residual: torch.Tensor) -> torch.Tensor:
         abs_residual = residual.abs()
+        # Condição: se a magnitude for menor que o threshold
         cond = abs_residual < self.threshold
-
+        # Se menor, aplica a função logarítmica; caso contrário, função linear com compensação pela constante
         loss = torch.where(
             cond,
             self.threshold * torch.log(1 + abs_residual / self.scale),
