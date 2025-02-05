@@ -1,0 +1,46 @@
+{
+    "mass": {
+        "value": 107.20118713378906,
+        "unit": "kg"
+    },
+    "height": {
+        "value": 1.8091909885406494,
+        "unit": "m"
+    },
+    "chest": {
+        "value": 0.958227813243866,
+        "unit": "m"
+    },
+    "waist": {
+        "value": 0.8148356676101685,
+        "unit": "m"
+    },
+    "hips": {
+        "value": 0.9561989307403564,
+        "unit": "m"
+    },
+    "under_bust": {
+        "value": 0.958227813243866,
+        "unit": "m"
+    },
+    "head": {
+        "value": 0.05381026118993759,
+        "unit": "m"
+    },
+    "body_length": {
+        "value": 0.6527882218360901,
+        "unit": "m"
+    },
+    "arm_length": {
+        "value": 0.5205743908882141,
+        "unit": "m"
+    },
+    "shoulder_width": {
+        "value": 0.36627763509750366,
+        "unit": "m"
+    },
+    "leg_length": {
+        "value": 0.8527349233627319,
+        "unit": "m"
+    }
+}

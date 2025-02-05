@@ -9,7 +9,7 @@ import time
 import json
 
 try:
-    # Import Openpose (Windows/Ubuntu/OSX)
+    # Import OpenPose (Windows/Ubuntu/OSX)
     dir_path = os.path.dirname(os.path.realpath(__file__))
     try:
         if platform == "win32":
@@ -29,8 +29,11 @@ try:
                         help="Process a directory of images. Read all standard formats (jpg, png, bmp, etc.).")
     parser.add_argument("--output_dir", default="/home/murilo/openpose/output_json/",
                         help="Directory to save the output JSON files.")
-    parser.add_argument("--no_display", default=False, help="Enable to disable the visual display.")
-    args = parser.parse_known_args()
+    parser.add_argument("--no_display", default=False, action="store_true",
+                        help="Disable the visual display.")
+    parser.add_argument("--batch_size", type=int, default=4,
+                        help="Number of images to process in batch.")
+    args = parser.parse_known_args()[0]
 
     # Custom Params (refer to include/openpose/flags.hpp for more parameters)
     params = dict()
@@ -44,69 +47,83 @@ try:
     params["num_gpu_start"] = 0  # Começa pela GPU 0
     print("Model folder path:", params["model_folder"])
 
-    # Add others in path
-    for i in range(0, len(args[1])):
-        curr_item = args[1][i]
-        if i != len(args[1]) - 1:
-            next_item = args[1][i + 1]
-        else:
-            next_item = "1"
-        if "--" in curr_item and "--" in next_item:
-            key = curr_item.replace('-', '')
-            if key not in params:
+    # Adiciona outros parâmetros passados na linha de comando
+    for i in range(len(sys.argv)):
+        curr_item = sys.argv[i]
+        if curr_item.startswith("--"):
+            key = curr_item.lstrip("-")
+            # Se houver um valor que não seja outra flag
+            if i+1 < len(sys.argv) and not sys.argv[i+1].startswith("--"):
+                params[key] = sys.argv[i+1]
+            else:
                 params[key] = "1"
-        elif "--" in curr_item and "--" not in next_item:
-            key = curr_item.replace('-', '')
-            if key not in params:
-                params[key] = next_item
+
+    # Remover flags não suportadas pelo OpenPose
+    for flag in ["no_display", "output_dir"]:
+        if flag in params:
+            del params[flag]
 
     # Starting OpenPose
     opWrapper = op.WrapperPython()
     opWrapper.configure(params)
     opWrapper.start()
 
-    # Read frames on directory
-    imagePaths = op.get_images_on_directory(args[0].image_dir)
+    # Obter os caminhos de todas as imagens na pasta
+    imagePaths = op.get_images_on_directory(args.image_dir)
+    if not imagePaths:
+        print("No images found in directory", args.image_dir)
+        sys.exit(-1)
+
     start = time.time()
+    batch_size = args.batch_size
+    num_batches = (len(imagePaths) + batch_size - 1) // batch_size
 
-    # Process and display images
-    for imagePath in imagePaths:
-        datum = op.Datum()
-        imageToProcess = cv2.imread(imagePath)
-        datum.cvInputData = imageToProcess
-        opWrapper.emplaceAndPop(op.VectorDatum([datum]))
+    # Processamento em lote das imagens
+    for b in range(num_batches):
+        batch_paths = imagePaths[b * batch_size : (b+1) * batch_size]
+        datumList = []
+        for imagePath in batch_paths:
+            datum = op.Datum()
+            imageToProcess = cv2.imread(imagePath)
+            if imageToProcess is None:
+                print(f"Error reading image: {imagePath}")
+                continue
+            datum.cvInputData = imageToProcess
+            datumList.append(datum)
 
-        # Prepare the JSON output in SHAPY format
-        output_json = {
-            "version": 1.3,
-            "people": [{
-                "person_id": [-1],
-                "pose_keypoints_2d": datum.poseKeypoints.flatten().tolist() if datum.poseKeypoints is not None else [],
-                "face_keypoints_2d": [],
-                "hand_left_keypoints_2d": [],
-                "hand_right_keypoints_2d": [],
-                "pose_keypoints_3d": [],
-                "face_keypoints_3d": [],
-                "hand_left_keypoints_3d": [],
-                "hand_right_keypoints_3d": []
-            }]
-        }
+        # Processa o lote de imagens usando a GPU
+        opWrapper.emplaceAndPop(op.VectorDatum(datumList))
 
-        # Save JSON to output directory
-        output_file = os.path.join(args[0].output_dir, os.path.basename(imagePath).split('.')[0] + ".json")
-        with open(output_file, 'w') as f:
-            json.dump(output_json, f, indent=4)
+        # Para cada imagem processada, salva o JSON e exibe a imagem, se não estiver desabilitada a exibição
+        for datum, imagePath in zip(datumList, batch_paths):
+            output_json = {
+                "version": 1.3,
+                "people": [{
+                    "person_id": [-1],
+                    "pose_keypoints_2d": datum.poseKeypoints.flatten().tolist() if datum.poseKeypoints is not None else [],
+                    "face_keypoints_2d": [],
+                    "hand_left_keypoints_2d": [],
+                    "hand_right_keypoints_2d": [],
+                    "pose_keypoints_3d": [],
+                    "face_keypoints_3d": [],
+                    "hand_left_keypoints_3d": [],
+                    "hand_right_keypoints_3d": []
+                }]
+            }
+            output_file = os.path.join(args.output_dir, os.path.basename(imagePath).split('.')[0] + ".json")
+            with open(output_file, 'w') as f:
+                json.dump(output_json, f, indent=4)
+            print(f"Saved JSON output to: {output_file}")
 
-        print(f"Saved JSON output to: {output_file}")
-
-        if not args[0].no_display:
-            cv2.imshow("OpenPose 1.7.0 - Tutorial Python API", datum.cvOutputData)
-            key = cv2.waitKey(15)
-            if key == 27:  # Esc to exit
-                break
+            if not args.no_display:
+                cv2.imshow("OpenPose - Batch Processing", datum.cvOutputData)
+                key = cv2.waitKey(1)
+                if key == 27:  # Esc to exit
+                    break
 
     end = time.time()
-    print("OpenPose demo successfully finished. Total time: " + str(end - start) + " seconds")
+    print("OpenPose demo successfully finished. Total time: {:.2f} seconds".format(end - start))
+
 except Exception as e:
     print(e)
     sys.exit(-1)
