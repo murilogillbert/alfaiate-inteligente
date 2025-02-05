@@ -15,7 +15,7 @@ try:
         if platform == "win32":
             sys.path.append(dir_path + '/../../python/openpose/Release')
             os.environ['PATH'] = os.environ['PATH'] + ';' + dir_path + '/../../x64/Release;' + dir_path + '/../../bin;'
-            import pyopenpose as op
+            import pyopenpose as op # type: ignore
         else:
             sys.path.append('../../python')
             from openpose import pyopenpose as op
