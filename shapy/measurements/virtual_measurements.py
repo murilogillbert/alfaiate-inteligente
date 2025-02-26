@@ -11,7 +11,7 @@ import smplx
 from tqdm import tqdm
 from loguru import logger
 from PIL import ImageDraw, ImageFont
-from torch.cuda.amp import autocast  # Importa autocast para mixed precision
+from torch.cuda.amp import autocast  # Utilize a nova API: torch.amp.autocast('cuda', ...)
 
 # Configuração do OpenGL para usar EGL
 os.environ['PYOPENGL_PLATFORM'] = 'egl'
@@ -40,7 +40,7 @@ def main(
     # Lista e filtra os arquivos .npz de entrada
     npz_files = sorted(f for f in os.listdir(demo_input_folder) if f.endswith('.npz'))
 
-    # Inicializa os módulos de medições e do modelo SMPL-X (já enviados para GPU)
+    # Inicializa o módulo de medições e o modelo SMPL-X (já enviados para GPU)
     body_measurements = BodyMeasurements({
         'meas_definition_path': meas_definition_path,
         'meas_vertices_path': meas_vertices_path,
@@ -77,8 +77,9 @@ def main(
         with autocast():
             body = smpl(betas=betas)
             shaped_vertices = body['v_shaped']
-            # A operação abaixo pode já estar em FP16; se necessário, converta para FP32 para medições precisas
+            # Obtém os triângulos da malha a partir dos índices de face
             shaped_triangles = shaped_vertices[:, smpl.faces_tensor]
+            # Calcula as medições utilizando o módulo BodyMeasurements
             measurements_out = body_measurements(
                 shaped_triangles,
                 peripheries_to_compute={
@@ -86,14 +87,35 @@ def main(
                     'waist': True,
                     'hips': True,
                     'under_bust': True,
-                    'head': True
+                    'head': True,
+                    'UpperArm': True,
+                    'Forearm': True,
+                    'Thigh': True,
+                    'Calf': True
                 },
                 compute_mass=True,
                 compute_height=True
             )
             measurements = measurements_out['measurements']
 
-        # Constrói um dicionário com as medições (é necessário transferir valores para CPU)
+            # Medidas lineares adicionais (caso estejam definidas no YAML)
+            if 'Crotch' in body_measurements.meas_vertices and 'LeftAnkle' in body_measurements.meas_vertices:
+                inseam = body_measurements.compute_linear_distance(
+                    shaped_triangles,
+                    body_measurements.meas_vertices['Crotch'],
+                    body_measurements.meas_vertices['LeftAnkle']
+                )
+                measurements['inseam'] = {'tensor': inseam}
+            if 'ShoulderRight' in body_measurements.meas_vertices and 'WristRight' in body_measurements.meas_vertices:
+                sleeve_length = body_measurements.compute_linear_distance(
+                    shaped_triangles,
+                    body_measurements.meas_vertices['ShoulderRight'],
+                    body_measurements.meas_vertices['WristRight']
+                )
+                measurements['sleeve_length'] = {'tensor': sleeve_length}
+
+        # Constrói o dicionário final com todas as medições (transferindo para CPU)
+        # Define a unidade: 'kg' para massa, 'm' para as demais medidas.
         measurements_dict = {
             key: {
                 'value': value['tensor'].cpu().item(),
@@ -106,27 +128,27 @@ def main(
         json_output_path = osp.join(demo_output_folder, npz_file.replace('.npz', '.json'))
         with open(json_output_path, 'w') as json_file:
             json.dump(measurements_dict, json_file, indent=4)
+        logger.info(f"Saved JSON output to: {json_output_path}")
 
-        # Renderiza a malha 3D (necessita converter para CPU, pois o renderer trabalha com NumPy)
+        # Renderiza a malha 3D se a opção de renderização estiver habilitada
         if render:
             pred_mesh = trimesh.Trimesh(shaped_vertices.cpu().numpy()[0], smpl.faces)
             pred_img = renderer.render(pred_mesh)
 
-        # Monta uma string com as medições para exibição
-        mmts_str = 'Virtual Measurements:\n'
+        # Monta uma string com todas as medições para exibição
+        mmts_str = "Virtual Measurements:\n"
         for k, v in measurements.items():
             value = v['tensor'].cpu().item()
-            unit = 'kg' if k == 'mass' else 'm'
-            mmts_str += f'  - {k}: {value:.2f} {unit}\n'
+            unit = "kg" if k == "mass" else "m"
+            mmts_str += f"  - {k}: {value:.2f} {unit}\n"
         logger.info(mmts_str)
 
-        # Se renderização estiver habilitada, sobrepõe as medições na imagem renderizada
+        # Se renderização estiver habilitada, sobrepõe as medições na imagem renderizada e salva a imagem
         if render:
             draw = ImageDraw.Draw(pred_img)
             draw.text((10, 10), mmts_str, fill=(0, 0, 0), font=font)
             img_output_path = osp.join(demo_output_folder, npz_file.replace('.npz', '.png'))
             pred_img.save(img_output_path)
-
 
 if __name__ == '__main__':
     torch.backends.cudnn.benchmark = True
@@ -146,8 +168,8 @@ if __name__ == '__main__':
                         default='../data/utility_files/measurements/measurement_defitions.yaml',
                         type=str, help='Path to measurement definitions YAML')
     parser.add_argument('--meas_vertices_path', dest='meas_vertices_path',
-                        default='../data/utility_files/measurements/smplx_measurements.yaml', type=str,
-                        help='Path to measurement vertices YAML')
+                        default='../data/utility_files/measurements/smplx_measurements.yaml',
+                        type=str, help='Path to measurement vertices YAML')
     parser.add_argument('--smpl_model_path', dest='smpl_model_path',
                         default='../data/body_models', type=str,
                         help='Path to SMPL model folder')

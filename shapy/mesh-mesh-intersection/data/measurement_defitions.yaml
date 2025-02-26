@@ -43,7 +43,7 @@ HBB:
 Head_p:
   - HeadTop
   - 0
-  - [0.0, 0.0, 0.15]    # Adjust the radius for head circumference
+  - [0.0, 0.0, 0.15]    # Head circumference radius
 HI:
   - HeelLeft
   - Crotch
@@ -64,7 +64,7 @@ SW:
 UB_p:
   - NippleRight
   - 0
-  - [0.0, -0.1, 0.1]   # Offset below the chest
+  - [0.0, -0.1, 0.1]
 V: []
 W2E:
   - ElbowRight
@@ -85,3 +85,46 @@ W2W:
   - WristLeft
   - 0
   - [0, -0.0, 0.15]
+
+UpperArm:
+  - UpperArmRight
+  - 0
+  - [0.0, 0, 0.12]
+UpperArm_p:
+  - UpperArmRight
+  - 0
+  - [0.0, 0, 0]
+Forearm:
+  - ForearmRight
+  - 0
+  - [0.0, 0, 0.10]
+Forearm_p:
+  - ForearmRight
+  - 0
+  - [0.0, 0, 0]
+Thigh:
+  - ThighRight
+  - 0
+  - [0.0, 0, 0.15]
+Thigh_p:
+  - ThighRight
+  - 0
+  - [0.0, 0, 0]
+Calf:
+  - CalfRight
+  - 0
+  - [0.0, 0, 0.12]
+Calf_p:
+  - CalfRight
+  - 0
+  - [0.0, 0, 0]
+Inseam:
+  - Crotch
+  - LeftAnkle
+  - 1
+  - [0.0, 0, 0]         # Ajuste conforme necessário
+SleeveLength:
+  - ShoulderRight
+  - WristRight
+  - 1
+  - [0.0, 0, 0.2]       # Comprimento da manga

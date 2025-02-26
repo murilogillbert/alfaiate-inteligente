@@ -62,3 +62,50 @@ WristRight:
   bc: [0.0, 0.0, 1.0]
   closest_points: [-0.72226, 0.065775, -0.070361]
   face_idx: 6722
+
+UpperArmRight:
+  bc: [0.0, 1.0, 0.0]
+  closest_points: [0.3, 0.1, 0.0]
+  face_idx: 12345
+ForearmRight:
+  bc: [1.0, 0.0, 0.0]
+  closest_points: [0.25, 0.1, 0.0]
+  face_idx: 12346
+ThighRight:
+  bc: [0.0, 0.0, 1.0]
+  closest_points: [0.35, -0.2, 0.0]
+  face_idx: 12347
+CalfRight:
+  bc: [0.0, 1.0, 0.0]
+  closest_points: [0.3, -0.3, 0.0]
+  face_idx: 12348
+LeftAnkle:
+  bc: [1.0, 0.0, 0.0]
+  closest_points: [0.15, -0.4, 0.0]
+  face_idx: 12349
+UpperArm_p:
+  - UpperArmRight
+  - 0
+  - [0.0, 0.0, 0.12]
+Forearm_p:
+  - ForearmRight
+  - 0
+  - [0.0, 0.0, 0.10]
+Thigh_p:
+  - ThighRight
+  - 0
+  - [0.0, 0.0, 0.15]
+Calf_p:
+  - CalfRight
+  - 0
+  - [0.0, 0.0, 0.12]
+Inseam:
+  - Crotch
+  - LeftAnkle
+  - 1
+  - [0.0, 0.0, 0.0]
+SleeveLength:
+  - ShoulderRight
+  - WristRight
+  - 1
+  - [0.0, 0.0, 0.2]
