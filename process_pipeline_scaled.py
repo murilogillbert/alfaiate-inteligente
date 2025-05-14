@@ -47,7 +47,6 @@ async def apply_real_scale_to_mesh(ply_path, json_path, eye_cm=2.4):
         mesh.vertices *= cm_per_unit
 
         mesh.export(ply_path)
-        print(f"Malha escalada sobrescrita em: {ply_path}")
     except Exception as e:
         print(f"Erro ao aplicar escala realista: {e}", file=sys.stderr)
 
@@ -70,7 +69,6 @@ async def process_pipeline():
         script_path = os.path.join("keypoints_and_scale.py")
         await run_command(f'python3.10 "{script_path}"')
 
-
         json_files = {os.path.splitext(f)[0]: f for f in os.listdir(openpose_output_json) if f.endswith('.json')}
         image_files = {os.path.splitext(f)[0]: f for f in os.listdir(openpose_image_dir) if f.endswith('.jpg')}
         file_mapping = [(json_files[key], image_files[key]) for key in json_files.keys() & image_files.keys()]
@@ -90,7 +88,7 @@ async def process_pipeline():
             f"python3.10 demo.py --split test --datasets openpose --output-folder samples/shapy_fit/ "
             f"--exp-cfg configs/b2a_expose_hrnet_demo.yaml --exp-opts output_folder=../data/trained_models/shapy/SHAPY_A "
             f"part_key=pose datasets.pose.openpose.data_folder=../samples "
-            f"datasets.pose.openpose.img_folder=images datasets.pose.openpose.keyp_folder=openpose "
+            f"datasets.pose.openpose.img_folder=images datasets.pose.openpose.keyp_folder=../samples/openpose "
             f"datasets.batch_size=1 datasets.pose_shape_ratio=1.0"
         )
         os.chdir(current_dir)
