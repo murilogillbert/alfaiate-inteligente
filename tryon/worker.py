@@ -53,5 +53,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     if not torch.cuda.is_available():
         raise SystemExit("GPU NVIDIA não encontrada no contêiner")
+    # Deixa VRAM livre para o Windows: estourar o limite falha o pedido, não trava a tela
+    torch.cuda.set_per_process_memory_fraction(float(os.getenv("VRAM_FRACTION", "0.8")))
+    torch.set_num_threads(4)
     download_weights()
     queue.run("tryon", make_handler(TryOnPipeline(weights_dir=str(WEIGHTS), device="cuda")))

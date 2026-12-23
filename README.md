@@ -11,6 +11,25 @@ Requisitos: Docker Desktop. Para a prova virtual, GPU NVIDIA (testado com RTX 30
 powershell -ExecutionPolicy Bypass -File scripts/gerar-env.ps1
 ```
 
+### Limites de recursos
+
+No Windows, limite o Docker Desktop antes de compilar: crie
+`%USERPROFILE%\.wslconfig` e reinicie o Docker.
+
+```ini
+[wsl2]
+memory=10GB
+processors=8
+swap=4GB
+
+[experimental]
+autoMemoryReclaim=dropcache
+```
+
+Cada contêiner tem teto de memória e CPU no `docker-compose.yml`, e a prova
+virtual usa no máximo 80% da VRAM (`VRAM_FRACTION`). Compile uma imagem por vez
+(`docker compose build api`, depois `docker compose --profile tryon build tryon`).
+
 Só medidas e tamanhos (roda em CPU):
 
 ```powershell

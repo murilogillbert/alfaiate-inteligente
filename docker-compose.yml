@@ -1,5 +1,10 @@
 name: virfi
 
+# Limites de recursos: impedem que um contêiner esgote a máquina.
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
 x-app: &app
   build: ./api
   image: virfi-api
@@ -11,12 +16,14 @@ x-app: &app
     SIGNUP_CREDITS: ${SIGNUP_CREDITS:-0}
     TRYON_ENABLED: ${TRYON_ENABLED:-0}
     DATA_DIR: /data
+    OMP_NUM_THREADS: "4"
   volumes:
     - appdata:/data
   depends_on:
     db:
       condition: service_healthy
   restart: unless-stopped
+  logging: *logs
 
 services:
   db:
@@ -32,9 +39,14 @@ services:
       interval: 3s
       retries: 20
     restart: unless-stopped
+    logging: *logs
+    mem_limit: 512m
+    cpus: 1
 
   api:
     <<: *app
+    mem_limit: 1g
+    cpus: 2
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8088:8000"
@@ -45,6 +57,8 @@ services:
 
   worker:
     <<: *app
+    mem_limit: 3g
+    cpus: 4
     command: python -m app.worker
 
   tryon:
@@ -53,7 +67,13 @@ services:
       context: .
       dockerfile: tryon/Dockerfile
     image: virfi-tryon
-    environment: *env
+    environment:
+      <<: *env
+      OMP_NUM_THREADS: "4"
+      VRAM_FRACTION: ${VRAM_FRACTION:-0.8}
+    mem_limit: 6g
+    cpus: 4
+    logging: *logs
     volumes:
       - appdata:/data
       - ./models:/models
@@ -67,7 +87,7 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    restart: unless-stopped
+    restart: on-failure:3
 
 volumes:
   pgdata:

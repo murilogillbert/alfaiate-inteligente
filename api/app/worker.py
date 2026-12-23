@@ -1,4 +1,8 @@
 """Worker de medidas (CPU)."""
+import os
+
+import torch
+
 from . import config, queue
 from .body.fit import fit
 from .body.vision import PhotoError, analyze
@@ -12,4 +16,5 @@ def measure(inputs: dict) -> dict:
 
 
 if __name__ == "__main__":
+    torch.set_num_threads(int(os.getenv("OMP_NUM_THREADS", "4")))
     queue.run("measure", measure, user_errors=(PhotoError,))
