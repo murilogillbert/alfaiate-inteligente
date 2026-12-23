@@ -12,7 +12,14 @@ ITERATIONS = 90
 RELEVEL_EVERY = 30
 # Distância suposta entre câmera e pessoa (a instrução de captura pede cerca de 3 m)
 CAMERA_DISTANCE = 3.0
-PRIOR = 0.02
+# Peso de cada parâmetro contra se afastar do corpo médio. Músculo e proporções quase
+# não aparecem na silhueta: soltos, saturam para compensar erros de leitura.
+PRIOR = {"muscle": 0.15, "proportions": 0.08, "weight": 0.01, "height": 0.01}
+LOCAL_PRIOR = 0.004
+# Sem peso informado, puxa de leve para um IMC típico
+TYPICAL_BMI = 22.5
+# Tórax de frente mais largo que isto vezes o sob-busto indica braço fundido ao tronco
+MAX_CHEST_RATIO = 1.22
 
 
 def _project(points, axis, stature_m):
@@ -46,7 +53,10 @@ def _mesh_row(body, v, z, axis, stature_m):
 def _observe(body, v, levels, stature_m, view, photo):
     axis = 0 if view == "front" else 1
     rel = {n: _mesh_row(body, v.detach(), levels[n], axis, stature_m) for n in FIT_LEVELS}
-    return silhouette.widths(photo[0], photo[1], rel)
+    widths = silhouette.widths(photo[0], photo[1], rel)
+    if view == "front" and widths.get("chest", 0) > MAX_CHEST_RATIO * widths.get("under_bust", 1):
+        del widths["chest"]
+    return widths
 
 
 def _residuals(body, v, levels, stature_m, observed):
@@ -64,6 +74,7 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
     lo = torch.tensor([-1.0 if k in LOCAL_CHANGES else 0.0 for k in keys])
     hi = torch.ones(len(keys))
     start = x.detach().clone()
+    prior = torch.tensor([PRIOR.get(k, LOCAL_PRIOR) for k in keys])
     opt = torch.optim.Adam([x], lr=0.04)
     huber = torch.nn.functional.smooth_l1_loss
     levels, observed, used = None, {}, set()
@@ -77,13 +88,13 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
             if side is not None:
                 observed["side"] = _observe(body, v, levels, stature_m, "side", side)
 
-        loss = PRIOR * ((x - start) ** 2).mean()
+        loss = (prior * (x - start) ** 2).sum()
         for view, name, got, value in _residuals(body, v, levels, stature_m, observed):
             loss = loss + huber(got / value, torch.ones_like(got), beta=0.05)
             used.add((view, name))
-        if weight_kg:
-            mass = body.anthro.mass(v[None].float())[0]
-            loss = loss + 2.0 * huber(mass / weight_kg, torch.ones_like(mass), beta=0.05)
+        mass = body.anthro.mass(v[None].float())[0]
+        target, strength = (weight_kg, 2.0) if weight_kg else (TYPICAL_BMI * stature_m**2, 0.15)
+        loss = loss + strength * huber(mass / target, torch.ones_like(mass), beta=0.05)
 
         opt.zero_grad()
         loss.backward()
@@ -91,7 +102,7 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
         with torch.no_grad():
             x.clamp_(lo, hi)
 
-    params = {k: float(x[i]) for i, k in enumerate(keys)}
+    params = dict(zip(keys, x.detach().tolist()))
     measures = _calibrate(body.measurements(params, stature_m), sex)
 
     # Resíduo: quanto as larguras da malha ainda diferem das observadas
