@@ -1,0 +1,14 @@
+anny==0.6.2
+mediapipe==0.10.35
+numpy
+scipy
+pillow
+opencv-python-headless
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy
+psycopg[binary]
+itsdangerous
+pytest
+httpx

@@ -1,0 +1,133 @@
+"""Ajusta o modelo de corpo às silhuetas (frente e, se houver, lado), à altura e ao peso."""
+import json
+import os
+from pathlib import Path
+
+import torch
+
+from . import silhouette
+from .model import FIT_LEVELS, LOCAL_CHANGES, get_body
+
+ITERATIONS = 90
+RELEVEL_EVERY = 30
+# Distância suposta entre câmera e pessoa (a instrução de captura pede cerca de 3 m)
+CAMERA_DISTANCE = 3.0
+PRIOR = 0.02
+
+
+def _project(points, axis, stature_m):
+    """Câmera pinhole na meia altura. Vista 0 = frente, 1 = lado."""
+    horizontal = points[:, axis]
+    depth = points[:, 1] if axis == 0 else -points[:, 0]
+    zc = CAMERA_DISTANCE + depth
+    return horizontal / zc, (points[:, 2] - stature_m / 2) / zc
+
+
+def _image_extent(body, v, stature_m, axis):
+    """(topo, base) da pessoa na imagem projetada."""
+    _, height = _project(v, axis, stature_m)
+    return height.max(), height.min()
+
+
+def _mesh_width(body, v, z, axis, stature_m):
+    """Largura do tronco no nível z como a câmera a veria, em frações da altura na imagem."""
+    u, _ = _project(body.slice(v, z), axis, stature_m)
+    top, bottom = _image_extent(body, v, stature_m, axis)
+    return (u.max() - u.min()) / (top - bottom)
+
+
+def _mesh_row(body, v, z, axis, stature_m):
+    """Altura relativa (0 = chão na imagem) em que o nível z aparece."""
+    _, h = _project(body.slice(v, z), axis, stature_m)
+    top, bottom = _image_extent(body, v, stature_m, axis)
+    return float((h.mean() - bottom) / (top - bottom))
+
+
+def _observe(body, v, levels, stature_m, view, photo):
+    axis = 0 if view == "front" else 1
+    rel = {n: _mesh_row(body, v.detach(), levels[n], axis, stature_m) for n in FIT_LEVELS}
+    return silhouette.widths(photo[0], photo[1], rel)
+
+
+def _residuals(body, v, levels, stature_m, observed):
+    """Pares (vista, nível, largura da malha, largura observada)."""
+    for view, axis in (("front", 0), ("side", 1)):
+        for name, value in observed.get(view, {}).items():
+            yield view, name, _mesh_width(body, v, levels[name], axis, stature_m), value
+
+
+def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, weight_kg: float | None = None) -> dict:
+    """front e side são (máscara booleana, coluna do centro do tronco)."""
+    body = get_body(sex)
+    keys = list(body.defaults())
+    x = torch.tensor([body.defaults()[k] for k in keys], dtype=torch.float32, requires_grad=True)
+    lo = torch.tensor([-1.0 if k in LOCAL_CHANGES else 0.0 for k in keys])
+    hi = torch.ones(len(keys))
+    start = x.detach().clone()
+    opt = torch.optim.Adam([x], lr=0.04)
+    huber = torch.nn.functional.smooth_l1_loss
+    levels, observed, used = None, {}, set()
+
+    for step in range(ITERATIONS):
+        params = {k: x[i] for i, k in enumerate(keys)}
+        v, joints = body.mesh(params, stature_m)
+        if step % RELEVEL_EVERY == 0:
+            levels = body.levels(v, joints)
+            observed = {"front": _observe(body, v, levels, stature_m, "front", front)}
+            if side is not None:
+                observed["side"] = _observe(body, v, levels, stature_m, "side", side)
+
+        loss = PRIOR * ((x - start) ** 2).mean()
+        for view, name, got, value in _residuals(body, v, levels, stature_m, observed):
+            loss = loss + huber(got / value, torch.ones_like(got), beta=0.05)
+            used.add((view, name))
+        if weight_kg:
+            mass = body.anthro.mass(v[None].float())[0]
+            loss = loss + 2.0 * huber(mass / weight_kg, torch.ones_like(mass), beta=0.05)
+
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        with torch.no_grad():
+            x.clamp_(lo, hi)
+
+    params = {k: float(x[i]) for i, k in enumerate(keys)}
+    measures = _calibrate(body.measurements(params, stature_m), sex)
+
+    # Resíduo: quanto as larguras da malha ainda diferem das observadas
+    with torch.no_grad():
+        v, joints = body.mesh(params, stature_m)
+    levels = body.levels(v, joints)
+    errors = [abs(float(got) / value - 1) for _, _, got, value in _residuals(body, v, levels, stature_m, observed)]
+    residual = sum(errors) / len(errors) if errors else 1.0
+
+    warnings = []
+    if len(used) < (6 if side is not None else 3):
+        warnings.append("Parte do contorno não pôde ser lida. Use roupa justa e braços afastados do corpo.")
+    if side is None:
+        warnings.append("Só a foto de frente: a profundidade do corpo foi estimada. Envie também a de lado.")
+    if residual > 0.08:
+        warnings.append("O corpo não se ajustou bem à silhueta. Vale tirar a foto novamente.")
+    confidence = "baixa" if residual > 0.08 or len(used) < 3 else ("média" if side is None else "boa")
+
+    return {
+        "measurements": {
+            k: {"value": round(val, 1 if k == "mass" else 3), "unit": "kg" if k == "mass" else "m"}
+            for k, val in measures.items()
+        },
+        "confidence": confidence,
+        "residual": round(residual, 4),
+        "warnings": warnings,
+    }
+
+
+def _calibrate(measures: dict, sex: str) -> dict:
+    """Correção linear por medida, aprendida com fita métrica (scripts de calibração)."""
+    path = Path(os.getenv("DATA_DIR", "data")) / "calibration.json"
+    if not path.exists():
+        return measures
+    table = json.loads(path.read_text(encoding="utf-8")).get(sex, {})
+    return {
+        k: v * table[k]["scale"] + table[k]["offset"] if k in table else v
+        for k, v in measures.items()
+    }

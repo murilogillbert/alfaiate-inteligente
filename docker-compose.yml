@@ -1,0 +1,74 @@
+name: virfi
+
+x-app: &app
+  build: ./api
+  image: virfi-api
+  environment: &env
+    DATABASE_URL: postgresql+psycopg://virfi:${POSTGRES_PASSWORD:?rode scripts/gerar-env.ps1}@db:5432/virfi
+    SECRET_KEY: ${SECRET_KEY:?rode scripts/gerar-env.ps1}
+    ADMIN_TOKEN: ${ADMIN_TOKEN:?rode scripts/gerar-env.ps1}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8088}
+    SIGNUP_CREDITS: ${SIGNUP_CREDITS:-0}
+    TRYON_ENABLED: ${TRYON_ENABLED:-0}
+    DATA_DIR: /data
+  volumes:
+    - appdata:/data
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: virfi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?rode scripts/gerar-env.ps1}
+      POSTGRES_DB: virfi
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U virfi"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8088:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+
+  tryon:
+    profiles: ["tryon"]
+    build:
+      context: .
+      dockerfile: tryon/Dockerfile
+    image: virfi-tryon
+    environment: *env
+    volumes:
+      - appdata:/data
+      - ./models:/models
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  appdata:
