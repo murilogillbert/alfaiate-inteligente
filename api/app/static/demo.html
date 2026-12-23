@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loja de demonstração</title>
+  <link rel="stylesheet" href="/static/painel.css">
+</head>
+<body>
+  <header><strong>Loja de demonstração</strong></header>
+  <main>
+    <section>
+      <h2>Teste o widget</h2>
+      <p>Informe a chave da sua loja (no painel, é o valor de <code>data-store-key</code>) e, se quiser, o código de um produto.</p>
+      <form method="get">
+        <label>Chave da loja<input name="key" required></label>
+        <label>Código do produto<input name="product"></label>
+        <button>Carregar widget</button>
+      </form>
+    </section>
+  </main>
+  <script src="/static/demo.js"></script>
+</body>
+</html>

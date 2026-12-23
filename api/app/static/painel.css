@@ -1,0 +1,12 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f4f4f6; color: #1c1c1e; }
+header { background: #1f2a44; color: #fff; padding: 14px 24px; display: flex; gap: 16px; align-items: center; }
+header button { margin-left: auto; }
+main { max-width: 860px; margin: 0 auto; padding: 20px; }
+section { background: #fff; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px; }
+label { display: block; margin: 10px 0; font-weight: 600; font-size: 14px; }
+input, select, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; border: 1px solid #c8c8cd; border-radius: 8px; font: inherit; }
+button { padding: 8px 16px; border: 0; border-radius: 8px; background: #1f2a44; color: #fff; cursor: pointer; }
+header button { background: #fff; color: #1f2a44; }
+table { width: 100%; border-collapse: collapse; } td, th { text-align: left; border-bottom: 1px solid #e2e2e6; padding: 8px 4px; }
+#message { padding: 10px 14px; border-radius: 8px; background: #fde2e1; }
+[hidden] { display: none !important; }

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virfi - Painel da loja</title>
+  <link rel="stylesheet" href="/static/painel.css">
+</head>
+<body>
+  <header><strong>Virfi</strong> <span id="who"></span> <button id="logout" hidden>Sair</button></header>
+  <main>
+    <p id="message" role="status" hidden></p>
+
+    <section id="auth">
+      <form id="login">
+        <h2>Entrar</h2>
+        <label>E-mail<input name="email" type="email" required></label>
+        <label>Senha<input name="password" type="password" required></label>
+        <button>Entrar</button>
+      </form>
+      <form id="register">
+        <h2>Criar conta</h2>
+        <label>Nome da loja<input name="name" required minlength="2"></label>
+        <label>E-mail<input name="email" type="email" required></label>
+        <label>Senha (mínimo 10 caracteres)<input name="password" type="password" minlength="10" required></label>
+        <button>Criar conta</button>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section>
+        <h2>Créditos: <span id="credits">0</span></h2>
+        <p>Um crédito por imagem processada com sucesso. Para comprar pacotes, fale com a Virfi.</p>
+        <ul id="history"></ul>
+      </section>
+      <section>
+        <h2>Integração</h2>
+        <p>Cole antes de <code>&lt;/body&gt;</code>. Na página de um produto, acrescente <code>data-product-id="CÓDIGO"</code>.</p>
+        <textarea id="snippet" readonly rows="3"></textarea>
+        <form id="origins">
+          <label>Sites autorizados (um por linha, ex.: https://sualoja.com.br)<textarea name="origins" rows="3"></textarea></label>
+          <button>Salvar sites</button>
+        </form>
+      </section>
+      <section>
+        <h2>Produtos</h2>
+        <table><thead><tr><th>Código</th><th>Nome</th><th>Tamanhos</th><th></th></tr></thead><tbody id="products"></tbody></table>
+        <form id="product">
+          <h3 id="form-title">Novo produto</h3>
+          <label>Código na loja (SKU)<input name="external_id" required></label>
+          <label>Nome<input name="name" required></label>
+          <label>Tipo<select name="category"><option value="top">Parte de cima</option><option value="bottom">Parte de baixo</option><option value="one-piece">Peça única</option></select></label>
+          <label>Modelagem<select name="fit"><option value="regular">Regular</option><option value="slim">Justa</option><option value="loose">Ampla</option></select></label>
+          <label>Público<select name="sex"><option value="unisex">Unissex</option><option value="female">Feminino</option><option value="male">Masculino</option></select></label>
+          <label>Tamanhos: medidas do corpo em cm, um por linha no formato <code>P; busto 70-75; cintura 60-66; quadril 86-92</code>
+            <textarea name="sizes" rows="4" required></textarea></label>
+          <label>Foto da peça estendida, sem modelo (para a prova virtual)<input name="image" type="file" accept="image/*"></label>
+          <button>Salvar produto</button> <button type="reset">Limpar</button>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="/static/painel.js"></script>
+</body>
+</html>
