@@ -1,0 +1,172 @@
+"""Painel do lojista e administração."""
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from . import config, credits, security
+from .deps import admin, client_ip, current_store, db
+from .models import CreditEntry, Product, Store, new_id
+from .schemas import Credits, Login, ProductIn, Register, Settings
+from .uploads import save_image
+
+router = APIRouter(prefix="/api")
+auth_limit = security.RateLimiter(limit=10, seconds=60)
+
+
+def _limit(request: Request):
+    if not auth_limit.allow(client_ip(request)):
+        raise HTTPException(429, "Muitas tentativas. Aguarde um minuto.")
+
+
+@router.post("/auth/register", status_code=201, dependencies=[Depends(_limit)])
+def register(data: Register, session=Depends(db)):
+    store = Store(
+        name=data.name,
+        email=data.email.lower(),
+        password_hash=security.hash_password(data.password),
+        public_key=security.new_public_key(),
+        allowed_origins=[],
+        credits=0,
+    )
+    session.add(store)
+    try:
+        session.flush()
+    except IntegrityError:
+        raise HTTPException(409, "Este e-mail já está cadastrado.") from None
+    if config.SIGNUP_CREDITS:
+        credits.add(session, store.id, config.SIGNUP_CREDITS, "créditos de teste")
+    session.commit()
+    return {"token": security.make_token(store.id)}
+
+
+@router.post("/auth/login", dependencies=[Depends(_limit)])
+def login(data: Login, session=Depends(db)):
+    store = session.scalar(select(Store).where(Store.email == data.email.lower()))
+    if not store or not security.verify_password(data.password, store.password_hash):
+        raise HTTPException(401, "E-mail ou senha incorretos.")
+    return {"token": security.make_token(store.id)}
+
+
+@router.get("/store")
+def profile(store: Store = Depends(current_store), session=Depends(db)):
+    entries = session.scalars(
+        select(CreditEntry).where(CreditEntry.store_id == store.id).order_by(CreditEntry.id.desc()).limit(30)
+    )
+    snippet = f'<script src="{config.PUBLIC_URL}/widget.js" data-store-key="{store.public_key}" defer></script>'
+    return {
+        "id": store.id,
+        "name": store.name,
+        "email": store.email,
+        "credits": store.credits,
+        "public_key": store.public_key,
+        "allowed_origins": store.allowed_origins,
+        "snippet": snippet,
+        "history": [{"delta": e.delta, "reason": e.reason, "at": e.created_at.isoformat()} for e in entries],
+    }
+
+
+@router.put("/store")
+def update_settings(data: Settings, store: Store = Depends(current_store), session=Depends(db)):
+    session.get(Store, store.id).allowed_origins = data.allowed_origins
+    session.commit()
+    return {"allowed_origins": data.allowed_origins}
+
+
+def _product_out(p: Product) -> dict:
+    return {
+        "id": p.id,
+        "external_id": p.external_id,
+        "name": p.name,
+        "category": p.category,
+        "fit": p.fit,
+        "sex": p.sex,
+        "sizes": p.sizes,
+        "has_image": bool(p.image),
+    }
+
+
+def _own_product(session, store: Store, product_id: int) -> Product:
+    product = session.get(Product, product_id)
+    if not product or product.store_id != store.id:
+        raise HTTPException(404, "Produto não encontrado.")
+    return product
+
+
+@router.get("/products")
+def list_products(store: Store = Depends(current_store), session=Depends(db)):
+    rows = session.scalars(select(Product).where(Product.store_id == store.id).order_by(Product.name))
+    return [_product_out(p) for p in rows]
+
+
+def _save_product(session, product: Product, data: ProductIn):
+    for key, value in data.model_dump(mode="json", exclude_none=True).items():
+        setattr(product, key, value)
+    session.add(product)
+    try:
+        session.commit()
+    except IntegrityError:
+        raise HTTPException(409, "Já existe um produto com este código.") from None
+    return _product_out(product)
+
+
+@router.post("/products", status_code=201)
+def create_product(data: ProductIn, store: Store = Depends(current_store), session=Depends(db)):
+    return _save_product(session, Product(store_id=store.id), data)
+
+
+@router.put("/products/{product_id}")
+def update_product(product_id: int, data: ProductIn, store: Store = Depends(current_store), session=Depends(db)):
+    return _save_product(session, _own_product(session, store, product_id), data)
+
+
+@router.delete("/products/{product_id}", status_code=204)
+def delete_product(product_id: int, store: Store = Depends(current_store), session=Depends(db)):
+    product = _own_product(session, store, product_id)
+    if product.image:
+        (config.PRODUCTS / product.image).unlink(missing_ok=True)
+    session.delete(product)
+    session.commit()
+
+
+@router.put("/products/{product_id}/image")
+def product_image(
+    product_id: int,
+    image: UploadFile = File(...),
+    store: Store = Depends(current_store),
+    session=Depends(db),
+):
+    """Foto da peça estendida (flat-lay), usada pela prova virtual."""
+    product = _own_product(session, store, product_id)
+    name = f"{new_id()}.jpg"
+    save_image(image, config.PRODUCTS / name)
+    if product.image:
+        (config.PRODUCTS / product.image).unlink(missing_ok=True)
+    product.image = name
+    session.commit()
+    return _product_out(product)
+
+
+@router.get("/products/{product_id}/image")
+def get_product_image(product_id: int, store: Store = Depends(current_store), session=Depends(db)):
+    product = _own_product(session, store, product_id)
+    if not product.image:
+        raise HTTPException(404, "Produto sem imagem.")
+    return FileResponse(config.PRODUCTS / product.image, media_type="image/jpeg")
+
+
+@router.get("/admin/stores", dependencies=[Depends(admin)])
+def admin_stores(session=Depends(db)):
+    rows = session.scalars(select(Store).order_by(Store.id))
+    return [{"id": s.id, "name": s.name, "email": s.email, "credits": s.credits} for s in rows]
+
+
+@router.post("/admin/stores/{store_id}/credits", dependencies=[Depends(admin)])
+def admin_credits(store_id: int, data: Credits, session=Depends(db)):
+    store = session.get(Store, store_id)
+    if not store:
+        raise HTTPException(404, "Loja não encontrada.")
+    credits.add(session, store_id, data.amount, data.reason)
+    session.commit()
+    session.refresh(store)
+    return {"credits": store.credits}
