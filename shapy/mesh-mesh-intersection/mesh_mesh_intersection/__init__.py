@@ -1,2 +1,0 @@
-import torch
-from .mesh_mesh_intersection import MeshMeshIntersection
