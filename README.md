@@ -30,6 +30,17 @@ Cada contêiner tem teto de memória e CPU no `docker-compose.yml`, e a prova
 virtual usa no máximo 80% da VRAM (`VRAM_FRACTION`). Compile uma imagem por vez
 (`docker compose build api`, depois `docker compose --profile tryon build tryon`).
 
+Durante o desenvolvimento, use também `docker-compose.dev.yml`: ele monta o código
+nos contêineres, e uma alteração só pede `restart`, sem recompilar.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+
+No Windows, mantenha o disco do Docker num SSD com folga (Docker Desktop →
+Settings → Resources → Advanced → Disk image location): gravar as imagens num
+disco cheio leva dezenas de minutos e pode travar a máquina.
+
 Só medidas e tamanhos (roda em CPU):
 
 ```powershell

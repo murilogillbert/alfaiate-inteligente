@@ -1,0 +1,18 @@
+# Desenvolvimento: código montado nos contêineres (não usar no servidor)
+services:
+  api:
+    volumes:
+      - appdata:/data
+      - ./api/app:/srv/app:ro
+      - ./api/tests:/srv/tests:ro
+  worker:
+    volumes:
+      - appdata:/data
+      - ./api/app:/srv/app:ro
+  tryon:
+    volumes:
+      - appdata:/data
+      - ./models:/models
+      - ./api/app:/srv/app:ro
+      - ./tryon/worker.py:/srv/worker.py:ro
+      - ./tryon/fashn_human_parser:/srv/fashn_human_parser:ro
