@@ -28,6 +28,10 @@ def _landmarker():
     return mp_vision.PoseLandmarker.create_from_options(options)
 
 
+def warm_up() -> None:
+    _landmarker()
+
+
 def load_image(path) -> np.ndarray:
     with Image.open(path) as img:
         img = ImageOps.exif_transpose(img).convert("RGB")

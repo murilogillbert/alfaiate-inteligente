@@ -13,6 +13,8 @@ WEIGHTS = {
 TOLERANCE = {"slim": (4.0, 6.0), "regular": (5.0, 9.0), "loose": (7.0, 14.0)}
 NAMES = {"chest": "busto/tórax", "waist": "cintura", "hips": "quadril"}
 MIN_COMPATIBILITY = 50
+# Diferenças menores que isto (cm) estão dentro do erro da medida: não viram aviso
+NOTE_MARGIN = 1.0
 
 
 def recommend(measures_m: dict, category: str, fit: str, sizes: list) -> list:
@@ -29,10 +31,12 @@ def recommend(measures_m: dict, category: str, fit: str, sizes: list) -> list:
             value = measures_m[key] * 100
             if value > high:
                 score = max(0.0, 1 - (value - high) / tight_tol)
-                notes.append(f"{NAMES[key]} justo")
+                if value - high > NOTE_MARGIN:
+                    notes.append(f"{NAMES[key]} justo")
             elif value < low:
                 score = max(0.0, 1 - (low - value) / loose_tol)
-                notes.append(f"{NAMES[key]} folgado")
+                if low - value > NOTE_MARGIN:
+                    notes.append(f"{NAMES[key]} folgado")
             else:
                 score = 1.0
             total += weight * score

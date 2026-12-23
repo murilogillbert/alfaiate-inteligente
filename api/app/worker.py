@@ -5,7 +5,8 @@ import torch
 
 from . import config, queue
 from .body.fit import fit
-from .body.vision import PhotoError, analyze
+from .body.model import get_body
+from .body.vision import PhotoError, analyze, warm_up
 
 
 def measure(inputs: dict) -> dict:
@@ -17,4 +18,8 @@ def measure(inputs: dict) -> dict:
 
 if __name__ == "__main__":
     torch.set_num_threads(int(os.getenv("OMP_NUM_THREADS", "4")))
+    # Carrega os modelos antes de aceitar pedidos: o primeiro cliente não paga por isso
+    warm_up()
+    for sex in ("female", "male"):
+        get_body(sex)
     queue.run("measure", measure, user_errors=(PhotoError,))
