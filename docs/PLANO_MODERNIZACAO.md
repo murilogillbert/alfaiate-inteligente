@@ -11,7 +11,7 @@ Data: 23/12/2026. Máquina alvo: RTX 3070 (8 GB), 24 GB RAM, i5-10400F, Windows 
 | 0. Limpeza | Feita no ramo `v2`. Chave e fotos antigas continuam no histórico do git |
 | 1. Provas de conceito | FASHN sem parser na RTX 3070: cerca de 31 s por imagem, pico de 3,6 GB de VRAM. SAM 3D Body não testado |
 | 2. Medidas | Feita com Anny. Entre 4 fotos da mesma pessoa, tórax, cintura e quadril variaram até 1,6 cm |
-| 3. Validação | **Pendente.** Nenhuma comparação com fita métrica |
+| 3. Validação | **Parcial.** 100 silhuetas da BodyM: tórax 4,0, cintura 3,6, quadril 2,6 e coxa 6,8 cm de erro médio com frente, lado e peso (detalhes no README). Nenhuma comparação com fita métrica nem com fotos reais |
 | 4. Tamanhos | Feita |
 | 5. Prova virtual | Funciona; testada só com uma peça desenhada |
 | 6. Produto | API, fila, widget, painel, créditos, pagamento (Mercado Pago, não testado em conta real), recuperação de senha, administração, proxy HTTPS e backup. Revisão jurídica pendente |

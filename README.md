@@ -96,13 +96,33 @@ widget → API (FastAPI) → fila no PostgreSQL → worker de medidas (CPU)
 3. **Medidas:** circunferências lidas na malha ajustada, como uma fita métrica.
 4. **Tamanho:** comparação com a tabela da loja (medidas do corpo, em cm).
 
-### Precisão: ainda não validada em pessoas
+### Precisão: testada em silhuetas, não em fotos reais
 
-Os testes automáticos renderizam corpos conhecidos e conferem que o ajuste
-recupera tórax, cintura e quadril com menos de 4 cm de diferença. Isso valida a
-geometria, **não** a precisão com fotos reais, onde roupa, postura, lente e
-distância mudam o resultado. Antes de vender, meça voluntários com fita métrica
-e calibre:
+Erro médio em 100 pessoas do conjunto B da
+[BodyM](https://registry.opendata.aws/bodym/) (silhuetas de frente e de lado,
+medidas de referência tiradas de escaneamento 3D):
+
+| Entrada | Tórax | Cintura | Quadril | Coxa |
+|---|---|---|---|---|
+| Só a foto de frente e a altura | 10,9 cm | 8,4 cm | 8,3 cm | 5,8 cm |
+| Frente, lado, altura e peso | 4,0 cm | 3,6 cm | 2,6 cm | 6,8 cm |
+
+Por isso o widget pede peso e foto de lado. Com o peso informado, metade de
+tórax, cintura, quadril e coxa vem de uma fórmula de altura e peso
+(`api/app/body/prior.py`), ajustada sobre a
+[ANSUR II](https://www.openlab.psu.edu/ansur2/),
+pesquisa do Exército dos EUA. População militar pode representar mal o seu
+público.
+
+O que esse teste **não** cobre: a detecção da pessoa na foto, roupa, lente e
+distância da câmera (assumida em 3 m). A coxa erra para mais em cerca de 7 cm,
+talvez por ser medida em altura diferente na referência. A BodyM é não
+comercial: serve só para avaliar, não para calibrar o produto, e não está no
+repositório.
+
+Os testes automáticos conferem a geometria com corpos renderizados (menos de
+4 cm em tórax, cintura e quadril). Antes de vender, meça voluntários com fita
+métrica e calibre:
 
 ```powershell
 docker compose cp medicoes.csv worker:/tmp/medicoes.csv

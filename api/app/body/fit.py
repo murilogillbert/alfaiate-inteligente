@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 
-from . import silhouette
+from . import prior, silhouette
 from .model import FIT_LEVELS, LOCAL_CHANGES, get_body
 
 ITERATIONS = 90
@@ -18,8 +18,6 @@ PRIOR = {"muscle": 0.15, "proportions": 0.08, "weight": 0.01, "height": 0.01}
 LOCAL_PRIOR = 0.004
 # Sem peso informado, puxa de leve para um IMC típico
 TYPICAL_BMI = 22.5
-# Tórax de frente mais largo que isto vezes o sob-busto indica braço fundido ao tronco
-MAX_CHEST_RATIO = 1.22
 
 
 def _project(points, axis, stature_m):
@@ -53,10 +51,9 @@ def _mesh_row(body, v, z, axis, stature_m):
 def _observe(body, v, levels, stature_m, view, photo):
     axis = 0 if view == "front" else 1
     rel = {n: _mesh_row(body, v.detach(), levels[n], axis, stature_m) for n in FIT_LEVELS}
-    widths = silhouette.widths(photo[0], photo[1], rel)
-    if view == "front" and widths.get("chest", 0) > MAX_CHEST_RATIO * widths.get("under_bust", 1):
-        del widths["chest"]
-    return widths
+    # De frente, tórax e sob-busto podem incluir os braços; de lado, o braço fica dentro do contorno
+    need_gap = ("chest", "under_bust") if view == "front" else ()
+    return silhouette.widths(photo[0], photo[1], rel, need_gap)
 
 
 def _residuals(body, v, levels, stature_m, observed):
@@ -74,7 +71,7 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
     lo = torch.tensor([-1.0 if k in LOCAL_CHANGES else 0.0 for k in keys])
     hi = torch.ones(len(keys))
     start = x.detach().clone()
-    prior = torch.tensor([PRIOR.get(k, LOCAL_PRIOR) for k in keys])
+    penalty = torch.tensor([PRIOR.get(k, LOCAL_PRIOR) for k in keys])
     opt = torch.optim.Adam([x], lr=0.04)
     huber = torch.nn.functional.smooth_l1_loss
     levels, observed, used = None, {}, set()
@@ -88,7 +85,7 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
             if side is not None:
                 observed["side"] = _observe(body, v, levels, stature_m, "side", side)
 
-        loss = (prior * (x - start) ** 2).sum()
+        loss = (penalty * (x - start) ** 2).sum()
         for view, name, got, value in _residuals(body, v, levels, stature_m, observed):
             loss = loss + huber(got / value, torch.ones_like(got), beta=0.05)
             used.add((view, name))
@@ -103,7 +100,8 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
             x.clamp_(lo, hi)
 
     params = dict(zip(keys, x.detach().tolist()))
-    measures = _calibrate(body.measurements(params, stature_m), sex)
+    measures = prior.blend(body.measurements(params, stature_m), sex, stature_m, weight_kg)
+    measures = _calibrate(measures, sex)
 
     # Resíduo: quanto as larguras da malha ainda diferem das observadas
     with torch.no_grad():

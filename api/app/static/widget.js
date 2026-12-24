@@ -48,15 +48,15 @@
     <section class="panel" role="dialog" aria-label="Alfaiate Inteligente" hidden>
       <form>
         <h2>Alfaiate Inteligente</h2>
-        <p>Envie uma foto de corpo inteiro e descubra o tamanho ideal.</p>
+        <p>Envie duas fotos de corpo inteiro, de frente e de lado, e descubra o tamanho ideal.</p>
         <p>Use roupa justa, braços um pouco afastados, câmera na altura da cintura a cerca de 3 metros.</p>
         <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" required></label>
         <label>Modelagem do corpo
           <select name="sex" required><option value="">Selecione</option><option value="female">Feminina</option><option value="male">Masculina</option></select>
         </label>
-        <label>Peso (kg, opcional)<input name="weight_kg" type="number" min="30" max="250" step="0.1"></label>
+        <label>Peso (kg)<input name="weight_kg" type="number" min="30" max="250" step="0.1" required></label>
         <label>Foto de frente<input name="front" type="file" accept="image/*" required></label>
-        <label>Foto de lado (opcional, melhora a precisão)<input name="side" type="file" accept="image/*"></label>
+        <label>Foto de lado<input name="side" type="file" accept="image/*" required></label>
         <label class="check"><input name="consent" type="checkbox" value="true" required>
           Autorizo o uso das fotos para calcular minhas medidas. Elas são apagadas após o processamento e o resultado em até 24 horas.
           <a href="${origin}/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></label>
@@ -155,8 +155,6 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
-    if (!form.elements.side.files.length) data.delete("side");
-    if (!data.get("weight_kg")) data.delete("weight_kg");
     data.append("product_id", productId);
     form.hidden = true;
     out.replaceChildren(el("p", "Analisando suas fotos…"));
