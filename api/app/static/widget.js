@@ -1,6 +1,7 @@
 /* Virfi - recomendação de tamanho por foto.
    Botão flutuante:
      <script src=".../widget.js" data-store-key="pk_..." data-product-id="SKU" defer></script>
+   Cor dos botões (opcional): data-color="#aa3355"
    Dentro de um bloco da página:
      <div id="virfi"></div>
      <script src=".../widget.js" data-store-key="pk_..." data-target="#virfi" defer></script> */
@@ -9,6 +10,10 @@
   const key = script.dataset.storeKey;
   const productId = script.dataset.productId || "";
   const target = script.dataset.target;
+  const color = /^#[0-9a-f]{6}$/i.test(script.dataset.color) ? script.dataset.color : "#1f2a44";
+  // Texto claro ou escuro conforme a cor escolhida pela loja
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const onColor = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
   const origin = new URL(script.src).origin;
   const api = origin + "/api/public";
   if (!key) return;
@@ -38,10 +43,10 @@
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
     <style>
-      :host { all: initial; display: block; }
+      :host { all: initial; display: block; --c: ${color}; --on: ${onColor}; }
       * { box-sizing: border-box; font-family: system-ui, sans-serif; }
       .fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; border: 0; border-radius: 28px;
-             padding: 14px 20px; background: #1f2a44; color: #fff; font-size: 15px; cursor: pointer;
+             padding: 14px 20px; background: var(--c); color: var(--on); font-size: 15px; cursor: pointer;
              box-shadow: 0 4px 14px rgba(0,0,0,.25); }
       .panel { background: #fff; color: #1c1c1e; border-radius: 14px; padding: 18px; font-size: 14px; }
       .floating .panel { position: fixed; right: 20px; bottom: 84px; z-index: 2147483000; width: min(380px, calc(100vw - 40px));
@@ -53,12 +58,12 @@
       label { display: block; margin: 10px 0 4px; font-weight: 600; }
       input[type=number], select { width: 100%; margin-top: 4px; padding: 9px; border: 1px solid #c8c8cd; border-radius: 8px; font-size: 15px; }
       .check { display: flex; gap: 8px; font-weight: 400; margin-top: 12px; line-height: 1.35; }
-      .btn { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #1f2a44; border-radius: 8px; background: #1f2a44; color: #fff; font-size: 14px; cursor: pointer; }
-      .btn.ghost { background: #fff; color: #1f2a44; }
-      .link { border: 0; background: none; color: #1f2a44; text-decoration: underline; cursor: pointer; padding: 6px 0; font-size: 13px; }
+      .btn { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid var(--c); border-radius: 8px; background: var(--c); color: var(--on); font-size: 14px; cursor: pointer; }
+      .btn.ghost { background: #fff; color: #2b3040; }
+      .link { border: 0; background: none; color: #2b3040; text-decoration: underline; cursor: pointer; padding: 6px 0; font-size: 13px; }
       button:disabled { opacity: .5; cursor: default; }
       .example { display: flex; justify-content: center; }
-      .example svg { height: 150px; fill: #eceef3; stroke: #1f2a44; stroke-width: 1.5; }
+      .example svg { height: 150px; fill: #eceef3; stroke: #555b68; stroke-width: 1.5; }
       .shots { display: flex; gap: 10px; }
       .shots figure { flex: 1; margin: 0; text-align: center; }
       .shots img { width: 100%; height: 190px; object-fit: contain; background: #f4f4f6; border-radius: 8px; }
@@ -80,6 +85,28 @@
       .bar select { width: auto; margin: 0; }
       .bar .shoot { background: #fff; color: #000; font-weight: 700; }
       [hidden] { display: none !important; }
+      :focus-visible { outline: 3px solid #6b8cff; outline-offset: 2px; }
+      h2:focus { outline: none; }
+      .top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+      .progress { flex: 1; display: flex; gap: 4px; }
+      .progress i { flex: 1; height: 4px; border-radius: 2px; background: #e2e2e6; }
+      .progress i.on { background: var(--c); }
+      .close { margin-left: auto; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #6b6b72; padding: 2px 6px; }
+      .spinner { width: 42px; height: 42px; margin: 24px auto; border: 4px solid #e2e2e6; border-top-color: var(--c); border-radius: 50%; animation: spin 1s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
+      .center { text-align: center; }
+      .best { text-align: center; border: 2px solid var(--c); border-radius: 12px; padding: 12px; margin: 8px 0; }
+      .best strong { display: block; font-size: 42px; line-height: 1.15; }
+      details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+      .measures { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .measures div { background: #f4f4f6; border-radius: 8px; padding: 7px 10px; }
+      .measures span { display: block; font-size: 12px; color: #6b6b72; }
+      @media (max-width: 480px) {
+        .floating .panel { left: 0; right: 0; bottom: 0; width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; }
+        .floating .fab[aria-expanded="true"] { display: none; }
+        input[type=number], select { font-size: 16px; }
+      }
     </style>
     <div class="${target ? "inline" : "floating"}">
       <button class="fab" type="button" aria-expanded="false">Qual é o meu tamanho?</button>
@@ -116,19 +143,36 @@
     urls.push(u);
     return u;
   };
-  const screen = (...nodes) => {
+  let opened = false;  // não rouba o foco da página antes de a pessoa interagir
+  const screen = (step, ...nodes) => {
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
-    panel.replaceChildren(...nodes.filter(Boolean));
+    const top = el("div", "", "top");
+    if (step) {
+      const bar = el("div", "", "progress");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `Passo ${step} de 4`);
+      for (let i = 1; i <= 4; i++) bar.append(el("i", "", i <= step ? "on" : ""));
+      top.append(bar);
+    }
+    if (!target) {
+      const close = button("×", () => toggle(), "close");
+      close.setAttribute("aria-label", "Fechar");
+      top.append(close);
+    }
+    panel.replaceChildren(top, ...nodes.filter(Boolean));
     panel.scrollTop = 0;
+    const title = panel.querySelector("h2");
+    if (title && opened) {
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }
   };
-  const header = (step, title) => [el("p", `Passo ${step} de 4`, "muted"), el("h2", title)];
 
   // ---------- passo 1: dados ----------
   const dataStep = () => {
     const form = html(`
       <form>
-        <p class="muted">Passo 1 de 4</p>
         <h2>Descubra o seu tamanho</h2>
         <p>Informe seus dados e tire duas fotos de corpo inteiro.</p>
         <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" inputmode="numeric" required></label>
@@ -144,7 +188,7 @@
       for (const name of Object.keys(person)) person[name] = form.elements[name].value;
       photoStep("front");
     });
-    screen(form);
+    screen(1, form);
   };
 
   // ---------- passos 2 e 3: fotos ----------
@@ -162,7 +206,8 @@
       next(view);
     });
     screen(
-      ...header(view === "front" ? 2 : 3, VIEWS[view].title),
+      view === "front" ? 2 : 3,
+      el("h2", VIEWS[view].title),
       message && el("p", message, "error"),
       html(figure(view), "example"),
       el("p", VIEWS[view].tip),
@@ -294,7 +339,7 @@
       event.preventDefault();
       send();
     });
-    screen(...header(4, "Confira as fotos"), el("p", "O corpo inteiro precisa aparecer, da cabeça aos pés."), shots, form);
+    screen(4, el("h2", "Confira as fotos"), el("p", "O corpo inteiro precisa aparecer, da cabeça aos pés."), shots, form);
     shots.querySelectorAll("img").forEach((img, i) => { img.src = url(photos[i ? "side" : "front"]); });
   };
 
@@ -315,12 +360,14 @@
     data.append("side", photos.side, "lado.jpg");
     data.append("product_id", productId);
     data.append("consent", "true");
-    screen(el("h2", "Analisando suas fotos…"), el("p", "Isso pode levar alguns segundos."));
+    screen(0, el("h2", "Analisando suas fotos…", "center"), el("div", "", "spinner"),
+      el("p", "Isso pode levar até um minuto. Não feche esta tela.", "center muted"));
     try {
       jobId = (await (await call("/measurements", { method: "POST", body: data })).json()).job_id;
       show(await wait(jobId));
     } catch (error) {
       screen(
+        0,
         el("h2", "Não deu certo"),
         el("p", error.message, "error"),
         button("Revisar fotos", reviewStep),
@@ -364,22 +411,32 @@
     const { measurements, warnings, confidence } = job.result;
     const nodes = [el("h2", "Seu resultado"), el("p", `Confiança da leitura: ${confidence}`, "muted")];
     warnings.forEach((w) => nodes.push(el("p", w, "warn")));
-    nodes.push(el("h3", "Tamanhos recomendados"));
     const found = job.recommendations.filter((r) => r.sizes.length);
-    if (!found.length) nodes.push(el("p", "Nenhum tamanho com boa compatibilidade nesta peça."));
+    if (!found.length) nodes.push(el("p", "Nenhum tamanho desta loja teve boa compatibilidade. Veja as suas medidas abaixo.", "warn"));
     found.forEach((product) => {
-      nodes.push(el("p", product.name));
-      product.sizes.slice(0, 3).forEach((s) => {
+      const [first, ...others] = product.sizes.slice(0, 3);
+      const best = el("div", "", "best");
+      best.append(el("span", product.name), el("strong", first.size),
+        el("span", [`${first.compatibility}% de compatibilidade`, ...first.notes].join(" · ")));
+      nodes.push(best);
+      others.forEach((s) => {
         const row = el("div", "", "size");
-        row.append(el("strong", `Tamanho ${s.size}`), el("span", `${s.compatibility}% ${s.notes.join(", ")}`));
+        row.append(el("strong", `Tamanho ${s.size}`), el("span", [`${s.compatibility}%`, ...s.notes].join(" · ")));
         nodes.push(row);
       });
       if (tryon && product.product_id === productId) nodes.push(tryOnButton(product));
     });
-    nodes.push(el("h3", "Suas medidas (estimativas)"));
+    const details = el("details");
+    details.open = !found.length;
+    const grid = el("div", "", "measures");
     Object.entries(LABELS).forEach(([k, label]) => {
-      if (measurements[k]) nodes.push(el("p", `${label}: ${(measurements[k].value * 100).toFixed(1)} cm`));
+      if (!measurements[k]) return;
+      const item = el("div");
+      item.append(el("span", label), el("strong", `${(measurements[k].value * 100).toFixed(1).replace(".", ",")} cm`));
+      grid.append(item);
     });
+    details.append(el("summary", "Suas medidas (estimativas)"), grid);
+    nodes.push(details);
     nodes.push(
       button("Refazer", () => { forget(); dataStep(); }, "btn ghost"),
       button("Apagar meus dados agora", async () => {
@@ -390,22 +447,29 @@
         }
         forget();
         Object.keys(person).forEach((k) => { person[k] = ""; });
-        screen(el("p", "Dados apagados."), button("Começar de novo", dataStep));
+        screen(0, el("h2", "Dados apagados"), button("Começar de novo", dataStep));
       }, "link"),
     );
-    screen(...nodes);
+    screen(0, ...nodes);
   };
 
   // ---------- abertura ----------
   const toggle = () => {
+    opened = true;
     panel.hidden = !panel.hidden;
     fab.setAttribute("aria-expanded", String(!panel.hidden));
-    if (panel.hidden) closeCamera();
+    if (panel.hidden) {
+      closeCamera();
+      fab.focus();
+    } else panel.querySelector("h2")?.focus({ preventScroll: true });
   };
   fab.addEventListener("click", toggle);
   root.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !camera.hidden) closeCamera();
+    if (event.key !== "Escape") return;
+    if (!camera.hidden) closeCamera();
+    else if (!target && !panel.hidden) toggle();
   });
+  root.addEventListener("pointerdown", () => { opened = true; });
   window.addEventListener("pagehide", closeCamera);
 
   call(`/config?product_id=${encodeURIComponent(productId)}`)

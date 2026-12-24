@@ -7,28 +7,32 @@
   <link rel="stylesheet" href="/static/painel.css">
 </head>
 <body>
-  <header><strong>Virfi</strong> <span id="who"></span> <button id="logout" hidden>Sair</button></header>
+  <header><strong>Virfi</strong> <span id="who"></span> <button id="logout" class="ghost" hidden>Sair</button></header>
   <main>
-    <p id="message" role="status" hidden></p>
+    <p id="message" role="status" title="Fechar" hidden></p>
 
     <section id="auth">
       <form id="login">
         <h2>Entrar</h2>
         <label>E-mail<input name="email" type="email" required></label>
         <label>Senha<input name="password" type="password" required></label>
-        <button>Entrar</button> <button type="button" id="show-forgot" class="link">Esqueci a senha</button>
+        <button>Entrar</button>
+        <p class="switch"><button type="button" class="link" data-auth="forgot">Esqueci a senha</button></p>
+        <p class="switch">Ainda não tem conta? <button type="button" class="link" data-auth="register">Criar conta</button></p>
       </form>
       <form id="forgot" hidden>
         <h2>Recuperar senha</h2>
         <label>E-mail da conta<input name="email" type="email" required></label>
         <button>Enviar link</button>
+        <p class="switch"><button type="button" class="link" data-auth="login">Voltar para entrar</button></p>
       </form>
-      <form id="register">
+      <form id="register" hidden>
         <h2>Criar conta</h2>
         <label>Nome da loja<input name="name" required minlength="2"></label>
         <label>E-mail<input name="email" type="email" required></label>
         <label>Senha (mínimo 10 caracteres)<input name="password" type="password" minlength="10" required></label>
         <button>Criar conta</button>
+        <p class="switch">Já tem conta? <button type="button" class="link" data-auth="login">Entrar</button></p>
       </form>
     </section>
 
@@ -59,11 +63,12 @@
         <p id="low" class="notice" hidden></p>
         <section>
           <h2>Consumo nos últimos 30 dias</h2>
-          <div id="chart" class="chart"></div>
+          <div id="chart" class="chart" role="img"></div>
+          <div class="axis"><span id="from"></span><span id="peak"></span><span>hoje</span></div>
         </section>
         <section id="steps">
           <h2>Primeiros passos</h2>
-          <ul id="checklist"></ul>
+          <ul id="checklist" class="checklist"></ul>
         </section>
       </div>
 
@@ -75,9 +80,9 @@
             <button id="new-product" type="button">Novo produto</button>
           </div>
           <div class="scroll">
-            <table><thead><tr><th>Foto</th><th>Código</th><th>Nome</th><th>Tamanhos</th><th></th></tr></thead><tbody id="products"></tbody></table>
+            <table class="cardlist"><thead><tr><th>Foto</th><th>Código</th><th>Nome</th><th>Tamanhos</th><th></th></tr></thead><tbody id="products"></tbody></table>
           </div>
-          <p id="empty" hidden>Nenhum produto encontrado.</p>
+          <p id="empty" class="empty" hidden></p>
         </section>
 
         <section id="editor" hidden>
@@ -109,7 +114,7 @@
           <p><button type="button" id="template" class="ghost">Baixar modelo</button>
              <button type="button" id="export" class="ghost">Exportar meus produtos</button></p>
           <label>Enviar CSV<input id="import" type="file" accept=".csv,text/csv"></label>
-          <ul id="import-log"></ul>
+          <ul id="import-log" role="status"></ul>
         </section>
       </div>
 
@@ -117,7 +122,10 @@
         <section>
           <h2>Botão flutuante</h2>
           <p>Cole antes de <code>&lt;/body&gt;</code>. Escolha um produto para recomendar o tamanho daquela peça.</p>
-          <label>Produto<select id="snippet-product"></select></label>
+          <div class="grid">
+            <label>Produto<select id="snippet-product"></select></label>
+            <label>Cor dos botões (a mesma da sua loja)<input id="color" type="color" value="#1f2a44"></label>
+          </div>
           <textarea id="snippet" readonly rows="3"></textarea>
           <p><button type="button" data-copy="#snippet">Copiar</button> <a id="try" target="_blank" rel="noopener">Testar este código</a></p>
         </section>
@@ -141,13 +149,13 @@
         <section>
           <h2>Comprar créditos</h2>
           <p>Um crédito por imagem processada com sucesso.</p>
-          <p id="packs"></p>
+          <p id="packs" class="packs"></p>
           <p id="instructions"></p>
-          <ul id="orders"></ul>
+          <ul id="orders" class="plain"></ul>
         </section>
         <section>
           <h2>Extrato</h2>
-          <ul id="history"></ul>
+          <ul id="history" class="plain"></ul>
         </section>
       </div>
 

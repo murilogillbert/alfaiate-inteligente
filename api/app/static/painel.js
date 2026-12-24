@@ -9,12 +9,21 @@ let store = null;
 let resetToken = location.hash.startsWith("#reset=") ? location.hash.slice(7) : "";
 if (resetToken) history.replaceState(null, "", location.pathname);  // tira o token da barra de endereço
 
+let hideTimer = null;
 const say = (text, ok = false) => {
+  clearTimeout(hideTimer);
   $("#message").textContent = text;
   $("#message").hidden = !text;
   $("#message").classList.toggle("ok", ok);
-  if (text) scrollTo({ top: 0 });
+  if (text && ok) hideTimer = setTimeout(() => say(""), 4000);  // erro fica até ser fechado
 };
+
+// Evita clique duplo enquanto o pedido está em andamento
+async function busy(button, work) {
+  if (button) button.disabled = true;
+  try { return await work(); }
+  finally { if (button) button.disabled = false; }
+}
 
 async function api(path, { method = "GET", json, body, blob } = {}) {
   const headers = {};
@@ -41,7 +50,7 @@ const cell = (...children) => { const td = node("td"); td.append(...children); r
 const action = (text, fn, cls) => {
   const b = node("button", text, cls);
   b.type = "button";
-  b.addEventListener("click", () => fn().catch((e) => say(e.message)));
+  b.addEventListener("click", () => busy(b, fn).catch((e) => say(e.message)));
   return b;
 };
 
@@ -72,8 +81,11 @@ async function refresh() {
   showProducts();
   showSnippets();
   await showBilling();
-  $("#history").replaceChildren(...store.history.map((h) =>
-    node("li", `${new Date(h.at).toLocaleString("pt-BR")} — ${h.reason}: ${h.delta > 0 ? "+" : ""}${h.delta}`)));
+  $("#history").replaceChildren(...store.history.map((h) => {
+    const li = node("li");
+    li.append(node("span", `${new Date(h.at).toLocaleString("pt-BR")} — ${h.reason}`), node("strong", `${h.delta > 0 ? "+" : ""}${h.delta}`));
+    return li;
+  }));
   showTab();
 }
 
@@ -94,10 +106,14 @@ function showOverview() {
     : `Créditos acabando${left !== null ? `: no ritmo dos últimos 7 dias, duram cerca de ${left} dia(s)` : ""}.`;
 
   const peak = Math.max(1, ...days.map((d) => d.count));
+  const br = (date) => date.split("-").reverse().join("/");
+  $("#from").textContent = br(days[0].date);
+  $("#peak").textContent = sum(days) ? `maior dia: ${peak}` : "Sem imagens no período";
+  $("#chart").setAttribute("aria-label", `${sum(days)} imagens processadas nos últimos 30 dias`);
   $("#chart").replaceChildren(...days.map((d) => {
-    const bar = node("div");
+    const bar = node("div", "", d.count ? "used" : "");
     bar.style.height = `${Math.round((100 * d.count) / peak)}%`;
-    bar.title = `${d.date.split("-").reverse().join("/")}: ${d.count}`;
+    bar.title = `${br(d.date)}: ${d.count}`;
     return bar;
   }));
 
@@ -108,7 +124,7 @@ function showOverview() {
   ];
   $("#steps").hidden = checks.every(([done]) => done);
   $("#checklist").replaceChildren(...checks.map(([done, text, href]) => {
-    const li = node("li", done ? "✓ " : "○ ");
+    const li = node("li", "", done ? "done" : "");
     const link = node("a", text);
     link.href = href;
     li.append(link);
@@ -120,7 +136,7 @@ function showOverview() {
 const thumbs = new Map();  // evita baixar a mesma foto a cada atualização
 
 function thumbnail(product) {
-  if (!product.has_image) return node("span", "—");
+  if (!product.has_image) return node("span", "—", "nothumb");
   const img = node("img", "", "thumb");
   img.alt = product.name;
   if (!thumbs.has(product.id)) {
@@ -134,25 +150,32 @@ function showProducts() {
   const term = $("#search").value.trim().toLowerCase();
   const list = products.filter((p) => `${p.name} ${p.external_id}`.toLowerCase().includes(term));
   $("#empty").hidden = list.length > 0;
+  $("#empty").textContent = term ? "Nenhum produto com esse nome ou código."
+    : "Você ainda não tem produtos. Crie o primeiro ou importe uma planilha.";
+  $("#products").closest("table").hidden = !list.length;
   $("#products").replaceChildren(...list.map((p) => {
     const tr = node("tr");
+    const tags = node("span");
+    tags.append(...p.sizes.map((s) => node("span", s.label, "tag")));
     tr.append(
       cell(thumbnail(p)),
       cell(p.external_id),
       cell(p.name),
-      cell(p.sizes.map((s) => s.label).join(", ")),
+      cell(tags),
       cell(
-        action("Editar", async () => openEditor(p), "ghost"), " ",
-        action("Duplicar", async () => openEditor({ ...p, id: null, external_id: "" }), "ghost"), " ",
+        action("Editar", async () => openEditor(p), "ghost"),
+        action("Duplicar", async () => openEditor({ ...p, id: null, external_id: "" }), "ghost"),
         action("Excluir", async () => {
           if (!confirm(`Excluir ${p.name}?`)) return;
           await api(`/products/${p.id}`, { method: "DELETE" });
           thumbs.delete(p.id);
           if (editing === p.id) closeEditor();
           await refresh();
-        }, "ghost"),
+        }, "danger"),
       ),
     );
+    ["Foto", "Código", "Nome", "Tamanhos", ""].forEach((label, i) => { tr.cells[i].dataset.label = label; });
+    tr.cells[4].className = "actions";
     return tr;
   }));
 }
@@ -202,7 +225,8 @@ function openEditor(product) {
   $("#sizes").replaceChildren(...sizes.map(sizeRow));
   $("#form-title").textContent = editing ? `Editando ${product.name}` : "Novo produto";
   $("#editor").hidden = false;
-  $("#editor").scrollIntoView();
+  $("#editor").scrollIntoView({ behavior: "smooth" });
+  form.elements.external_id.focus({ preventScroll: true });
 }
 
 function closeEditor() {
@@ -324,10 +348,11 @@ function showSnippets() {
 function writeSnippets() {
   const code = $("#snippet-product").value;
   const base = store.snippet.replace(" defer></script>", "");
-  const product = code ? ` data-product-id="${attr(code)}"` : "";
+  const color = $("#color").value;
+  const product = (code ? ` data-product-id="${attr(code)}"` : "") + (color === "#1f2a44" ? "" : ` data-color="${color}"`);
   $("#snippet").value = `${base}${product} defer></script>`;
   $("#snippet-inline").value = `<div id="virfi"></div>\n${base}${product} data-target="#virfi" defer></script>`;
-  const query = new URLSearchParams({ key: store.public_key, product: code });
+  const query = new URLSearchParams({ key: store.public_key, product: code, color });
   $("#try").href = `/demo?${query}`;
   $("#try-inline").href = `/demo?${query}&inline=1`;
 }
@@ -350,7 +375,8 @@ async function showBilling() {
   $("#instructions").textContent = billing.online ? ""
     : billing.instructions || "Depois de criar o pedido, combine o pagamento com a Virfi.";
   $("#orders").replaceChildren(...billing.orders.map((o) => {
-    const li = node("li", `${new Date(o.created_at).toLocaleDateString("pt-BR")} — ${o.credits} créditos, ${money(o.price)}: ${STATUS[o.status]} `);
+    const li = node("li");
+    li.append(node("span", `${new Date(o.created_at).toLocaleDateString("pt-BR")} — ${o.credits} créditos, ${money(o.price)}: ${STATUS[o.status]}`));
     if (o.status !== "pending") return li;
     if (o.checkout_url) {
       const pay = node("a", "Pagar");
@@ -388,7 +414,7 @@ function onSubmit(id, handler) {
     event.preventDefault();
     say("");
     try {
-      const done = await handler(event.target);
+      const done = await busy(event.submitter, () => handler(event.target));
       await refresh();
       if (done) say(done, true);
     } catch (error) { say(error.message); }
@@ -402,10 +428,16 @@ for (const id of ["#login", "#register"]) {
     form.reset();
   });
 }
-$("#show-forgot").addEventListener("click", () => { $("#forgot").hidden = false; });
+document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("click", () => {
+  say("");
+  for (const id of ["login", "register", "forgot"]) $(`#${id}`).hidden = id !== b.dataset.auth;
+}));
+$("#message").addEventListener("click", () => say(""));
+$("#color").addEventListener("input", writeSnippets);
 onSubmit("#forgot", async (form) => {
   const res = await api("/auth/forgot", { method: "POST", json: Object.fromEntries(new FormData(form)) });
   form.hidden = true;
+  $("#login").hidden = false;
   return res.email ? "Se houver uma conta com esse e-mail, o link chegará em instantes."
     : "O envio de e-mail não está configurado. Peça o link à Virfi.";
 });

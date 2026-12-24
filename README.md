@@ -83,6 +83,7 @@ câmera pelo cabeçalho `Permissions-Policy`, resta o envio de arquivo.
 
 No painel: consumo dos últimos 30 dias, produtos com editor da tabela de medidas,
 importação e exportação em CSV, código por produto, créditos e troca de senha.
+A cor dos botões do widget é escolhida na instalação (`data-color="#aa3355"`).
 
 ## Créditos e pagamento
 
