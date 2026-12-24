@@ -3,3 +3,4 @@ data
 models
 .env
 **/__pycache__
+backups

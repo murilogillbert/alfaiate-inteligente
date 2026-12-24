@@ -30,15 +30,24 @@ def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY, salt="store-session")
 
 
-def make_token(store_id: int) -> str:
-    return _serializer().dumps(store_id)
+def _fingerprint(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 
 
-def read_token(token: str) -> int | None:
+def make_token(store, purpose: str = "session") -> str:
+    """O token carrega a marca da senha atual: trocar a senha invalida os anteriores."""
+    return _serializer().dumps([store.id, purpose, _fingerprint(store.password_hash)])
+
+
+def read_token(token: str, session, model, purpose: str = "session", max_age: int = TOKEN_MAX_AGE):
     try:
-        return _serializer().loads(token, max_age=TOKEN_MAX_AGE)
-    except BadData:
+        store_id, kind, mark = _serializer().loads(token, max_age=max_age)
+    except (BadData, ValueError, TypeError):
         return None
+    store = session.get(model, store_id)
+    if not store or kind != purpose or not hmac.compare_digest(mark, _fingerprint(store.password_hash)):
+        return None
+    return store
 
 
 def new_public_key() -> str:

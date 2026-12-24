@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
+from html import escape
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, routes_public, routes_store
+from . import config, routes_billing, routes_public, routes_store
 from .db import init_db
 
 STATIC = Path(__file__).parent / "static"
@@ -31,6 +32,7 @@ app.add_middleware(
 )
 app.include_router(routes_store.router)
 app.include_router(routes_public.router)
+app.include_router(routes_billing.router)
 
 
 @app.get("/api/health")
@@ -51,6 +53,18 @@ def dashboard():
 @app.get("/demo")
 def demo():
     return FileResponse(STATIC / "demo.html")
+
+
+@app.get("/admin")
+def admin_page():
+    return FileResponse(STATIC / "admin.html")
+
+
+@app.get("/privacidade")
+def privacy():
+    page = (STATIC / "privacidade.html").read_text(encoding="utf-8")
+    page = page.replace("{{controlador}}", escape(config.PRIVACY_CONTROLLER))
+    return HTMLResponse(page.replace("{{contato}}", escape(config.PRIVACY_CONTACT)))
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

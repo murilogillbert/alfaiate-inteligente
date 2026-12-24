@@ -64,3 +64,18 @@ class CreditEntry(Base):
     reason: Mapped[str] = mapped_column(String(60))
     job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Order(Base):
+    """Compra de um pacote de créditos."""
+
+    __tablename__ = "orders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    credits: Mapped[int]
+    price_cents: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending|paid|cancelled|refunded
+    provider_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    checkout_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

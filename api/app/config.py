@@ -17,3 +17,20 @@ MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 JOB_TTL_SECONDS = 24 * 3600
 JOB_TIMEOUT_SECONDS = 15 * 60
 CONSENT_VERSION = "2026-12"
+
+# Venda de créditos: "quantidade:preço em reais", separados por vírgula
+CREDIT_PACKS = os.getenv("CREDIT_PACKS") or "1000:220"
+# Token do Mercado Pago. Sem ele, o pedido fica pendente até o administrador confirmar.
+MP_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN", "")
+PAYMENT_INSTRUCTIONS = os.getenv("PAYMENT_INSTRUCTIONS", "")
+
+# E-mail para recuperação de senha. Sem SMTP, o administrador gera o link.
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM") or SMTP_USER
+
+# Identificação no aviso de privacidade
+PRIVACY_CONTROLLER = os.getenv("PRIVACY_CONTROLLER") or "[preencher: razão social e CNPJ]"
+PRIVACY_CONTACT = os.getenv("PRIVACY_CONTACT") or "[preencher: e-mail do encarregado]"

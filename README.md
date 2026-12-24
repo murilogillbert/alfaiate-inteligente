@@ -57,23 +57,24 @@ docker compose --profile tryon up -d --build
 |---|---|
 | http://localhost:8088/ | Painel da loja (criar conta, produtos, snippet) |
 | http://localhost:8088/demo | Loja de demonstração com o widget |
+| http://localhost:8088/admin | Administração (pede o `ADMIN_TOKEN` do `.env`) |
+| http://localhost:8088/privacidade | Aviso de privacidade |
 | http://localhost:8088/docs | Documentação da API |
 
 A porta só é publicada em `127.0.0.1`.
 
-### Creditar uma loja
+## Créditos e pagamento
 
-```powershell
-$token = (Select-String -Path .env -Pattern '^ADMIN_TOKEN=(.+)$').Matches.Groups[1].Value
-```
+A loja escolhe um pacote no painel. Os pacotes vêm de `CREDIT_PACKS` no `.env` (`quantidade:preço`, ex.: `1000:220,5000:990`).
 
-```powershell
-Invoke-RestMethod http://localhost:8088/api/admin/stores -Headers @{'X-Admin-Token'=$token}
-```
+- **Sem `MP_ACCESS_TOKEN`:** a compra fica pendente. Depois de receber o pagamento, confirme em `/admin`. `PAYMENT_INSTRUCTIONS` é o texto mostrado ao lojista.
+- **Com Mercado Pago:** o lojista é levado ao Checkout Pro. No painel do Mercado Pago, em Webhooks, cadastre `https://SEU_DOMINIO/api/payments/mercadopago` para o evento de *orders*. Cada aviso é conferido consultando o Mercado Pago antes de liberar créditos.
 
-```powershell
-Invoke-RestMethod http://localhost:8088/api/admin/stores/1/credits -Method Post -Headers @{'X-Admin-Token'=$token} -ContentType 'application/json' -Body '{"amount":1000}'
-```
+**A integração foi testada só com respostas simuladas.** Antes de cobrar clientes, faça uma compra completa com credenciais de teste.
+
+## Senha esquecida
+
+Com `SMTP_*` preenchido, o lojista recebe um link por e-mail. Sem isso, gere o link em `/admin`. O link vale 1 hora, funciona uma vez, e trocar a senha encerra as sessões anteriores.
 
 ## Testes
 
@@ -133,10 +134,36 @@ O pacote `fashn-human-parser` (licença NVIDIA, não comercial) **não é instal
 flat-lay com `segmentation_free=True`. A origem dos dados de treino do FASHN não é
 informada: inclua isso na revisão jurídica.
 
-## Antes de ir para um servidor
+## Servidor
 
-- HTTPS com proxy reverso na frente da API e `PUBLIC_URL` com o domínio real.
-- `SIGNUP_CREDITS=0`.
-- Proxy configurado para repassar o IP real (o limite de requisições é por IP).
-- Backup do volume `pgdata`.
+Requisitos: Linux com Docker (e placa NVIDIA com o NVIDIA Container Toolkit, para a prova virtual), domínio apontando para o servidor e portas 80 e 443 abertas.
+
+No `.env`: `DOMAIN`, `PRIVACY_CONTROLLER`, `PRIVACY_CONTACT` e, se for usar, `MP_ACCESS_TOKEN` e `SMTP_*`. Gere segredos novos no servidor; não copie os da sua máquina.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Isso acrescenta o proxy [Caddy](https://caddyserver.com) (HTTPS automático; repassa o IP real, usado no limite de envios) e o backup diário. O modo servidor define `PUBLIC_URL` a partir de `DOMAIN` e zera os créditos de brinde.
+
+### Backup
+
+Fica em `./backups` (14 dias, ajustável em `BACKUP_DAYS`): o banco, sem os pedidos com medidas de clientes, e as fotos de produtos. **Copie essa pasta para fora do servidor.**
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backup sh /backup.sh agora
+```
+
+Para restaurar num banco vazio, com `api` e `worker` parados:
+
+```bash
+docker compose cp backups/banco-AAAAMMDD-HHMMSS.dump db:/tmp/r.dump
+docker compose exec db pg_restore -U virfi -d virfi --clean --if-exists /tmp/r.dump
+```
+
+O backup exclui só o conteúdo da tabela de pedidos; a estrutura é restaurada.
+
+### Antes de publicar
+
+- Revisar o aviso de privacidade (`api/app/static/privacidade.html`) com um advogado.
 - A chave e as fotos do sistema antigo continuam no histórico do git (branch `main`).

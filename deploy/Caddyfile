@@ -1,0 +1,11 @@
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 30MB
+	}
+	# Documentação interativa da API não fica pública
+	respond /docs* 404
+	respond /openapi.json 404
+	respond /redoc 404
+	reverse_proxy api:8000
+}

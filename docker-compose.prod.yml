@@ -1,0 +1,54 @@
+# Servidor: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+x-env: &env
+  PUBLIC_URL: https://${DOMAIN:?defina DOMAIN no .env}
+  SIGNUP_CREDITS: "0"
+
+services:
+  api:
+    environment:
+      <<: *env
+      # A API só é alcançável pelo proxy (e por 127.0.0.1), então o IP que ele repassa é confiável.
+      # Sem isto, o limite de envios trataria todos os clientes como um só.
+      FORWARDED_ALLOW_IPS: "*"
+
+  worker:
+    environment: *env
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?defina DOMAIN no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+
+  backup:
+    image: postgres:17-alpine
+    command: sh /backup.sh
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DAYS: ${BACKUP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - appdata:/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+
+volumes:
+  caddydata:
+  caddyconfig:

@@ -4,7 +4,8 @@
   const script = document.currentScript;
   const key = script.dataset.storeKey;
   const productId = script.dataset.productId || "";
-  const api = new URL(script.src).origin + "/api/public";
+  const origin = new URL(script.src).origin;
+  const api = origin + "/api/public";
   if (!key) return;
 
   const call = async (path, options = {}) => {
@@ -57,7 +58,8 @@
         <label>Foto de frente<input name="front" type="file" accept="image/*" required></label>
         <label>Foto de lado (opcional, melhora a precisão)<input name="side" type="file" accept="image/*"></label>
         <label class="check"><input name="consent" type="checkbox" value="true" required>
-          Autorizo o uso das fotos para calcular minhas medidas. Elas são apagadas após o processamento e o resultado em até 24 horas.</label>
+          Autorizo o uso das fotos para calcular minhas medidas. Elas são apagadas após o processamento e o resultado em até 24 horas.
+          <a href="${origin}/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></label>
         <button class="main" type="submit">Calcular</button>
       </form>
       <div class="out" aria-live="polite"></div>

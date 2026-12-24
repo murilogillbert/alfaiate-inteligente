@@ -13,12 +13,10 @@ def db():
 
 
 def current_store(authorization: str = Header(default="")) -> Store:
-    store_id = security.read_token(authorization.removeprefix("Bearer ").strip())
-    if store_id is not None:
-        with Session() as session:
-            store = session.get(Store, store_id)
-            if store:
-                return store
+    with Session() as session:
+        store = security.read_token(authorization.removeprefix("Bearer ").strip(), session, Store)
+        if store:
+            return store
     raise HTTPException(401, "Sessão inválida ou expirada.")
 
 

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Virfi - Administração</title>
+  <link rel="stylesheet" href="/static/painel.css">
+</head>
+<body>
+  <header><strong>Virfi - Administração</strong> <button id="logout" hidden>Sair</button></header>
+  <main>
+    <p id="message" role="status" hidden></p>
+    <section id="auth">
+      <form id="login">
+        <label>Token de administrador (ADMIN_TOKEN do .env)<input name="token" type="password" required autocomplete="off"></label>
+        <button>Entrar</button>
+      </form>
+    </section>
+    <div id="app" hidden>
+      <section>
+        <h2>Compras</h2>
+        <table><thead><tr><th>Loja</th><th>Pacote</th><th>Situação</th><th></th></tr></thead><tbody id="orders"></tbody></table>
+      </section>
+      <section>
+        <h2>Lojas</h2>
+        <table><thead><tr><th>Loja</th><th>E-mail</th><th>Créditos</th><th></th></tr></thead><tbody id="stores"></tbody></table>
+        <label id="link-box" hidden>Link para criar nova senha (vale 1 hora, envie só ao dono da conta)<input id="link" readonly></label>
+      </section>
+    </div>
+  </main>
+  <script src="/static/admin.js"></script>
+</body>
+</html>

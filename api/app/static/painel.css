@@ -9,4 +9,5 @@ button { padding: 8px 16px; border: 0; border-radius: 8px; background: #1f2a44; 
 header button { background: #fff; color: #1f2a44; }
 table { width: 100%; border-collapse: collapse; } td, th { text-align: left; border-bottom: 1px solid #e2e2e6; padding: 8px 4px; }
 #message { padding: 10px 14px; border-radius: 8px; background: #fde2e1; }
+button.link { background: none; color: #1f2a44; text-decoration: underline; }
 [hidden] { display: none !important; }

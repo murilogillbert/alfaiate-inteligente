@@ -59,3 +59,16 @@ class ProductIn(BaseModel):
 class Credits(BaseModel):
     amount: int = Field(ge=-1_000_000, le=1_000_000)
     reason: str = Field(default="compra de pacote", max_length=60)
+
+
+class NewOrder(BaseModel):
+    credits: int = Field(gt=0)
+
+
+class Forgot(BaseModel):
+    email: str = Field(max_length=200)
+
+
+class Reset(BaseModel):
+    token: str = Field(max_length=500)
+    password: str = Field(min_length=10, max_length=128)

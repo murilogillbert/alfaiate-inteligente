@@ -3,6 +3,8 @@ const FIELDS = { busto: "chest", torax: "chest", "tórax": "chest", cintura: "wa
 const NAMES = { chest: "busto", waist: "cintura", hips: "quadril" };
 let token = sessionStorage.getItem("token");
 let editing = null;
+let resetToken = location.hash.startsWith("#reset=") ? location.hash.slice(7) : "";
+if (resetToken) history.replaceState(null, "", location.pathname);  // tira o token da barra de endereço
 
 const say = (text) => { $("#message").textContent = text; $("#message").hidden = !text; };
 
@@ -47,14 +49,16 @@ const action = (text, fn) => {
 };
 
 async function refresh() {
-  $("#auth").hidden = !!token;
-  $("#app").hidden = $("#logout").hidden = !token;
-  if (!token) return;
+  $("#reset-box").hidden = !resetToken;
+  $("#auth").hidden = !!token || !!resetToken;
+  $("#app").hidden = $("#logout").hidden = !token || !!resetToken;
+  if (!token || resetToken) return;
   const [store, products] = await Promise.all([api("/store"), api("/products")]);
   $("#who").textContent = store.name;
   $("#credits").textContent = store.credits;
   $("#snippet").value = store.snippet;
   $("#origins").elements.origins.value = store.allowed_origins.join("\n");
+  await showBilling();
   $("#history").replaceChildren(...store.history.slice(0, 8).map((h) => {
     const li = document.createElement("li");
     li.textContent = `${new Date(h.at).toLocaleString("pt-BR")} — ${h.reason}: ${h.delta > 0 ? "+" : ""}${h.delta}`;
@@ -84,6 +88,43 @@ async function refresh() {
   }));
 }
 
+const STATUS = { pending: "aguardando pagamento", paid: "paga", cancelled: "cancelada", refunded: "devolvida" };
+const money = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+async function showBilling() {
+  const billing = await api("/billing");
+  $("#packs").replaceChildren(...billing.packs.flatMap((pack) => [
+    action(`${pack.credits.toLocaleString("pt-BR")} créditos por ${money(pack.price)}`, async () => {
+      say("");
+      const order = await api("/orders", { method: "POST", json: { credits: pack.credits } });
+      if (order.checkout_url) location.href = order.checkout_url;
+      else await refresh();
+    }),
+    " ",
+  ]));
+  $("#instructions").textContent = billing.online ? ""
+    : billing.instructions || "Depois de criar o pedido, combine o pagamento com a Virfi.";
+  $("#orders").replaceChildren(...billing.orders.map((o) => {
+    const li = document.createElement("li");
+    li.textContent = `${new Date(o.created_at).toLocaleDateString("pt-BR")} — ${o.credits} créditos, ${money(o.price)}: ${STATUS[o.status]} `;
+    if (o.status !== "pending") return li;
+    if (o.checkout_url) {
+      const pay = document.createElement("a");
+      pay.href = o.checkout_url;
+      pay.textContent = "Pagar";
+      li.append(pay, " ", action("Verificar pagamento", async () => {
+        await api(`/orders/${o.id}/check`, { method: "POST" });
+        await refresh();
+      }), " ");
+    }
+    li.append(action("Cancelar", async () => {
+      await api(`/orders/${o.id}`, { method: "DELETE" });
+      await refresh();
+    }));
+    return li;
+  }));
+}
+
 function logout() {
   token = null;
   sessionStorage.removeItem("token");
@@ -108,6 +149,20 @@ for (const id of ["#login", "#register"]) {
     form.reset();
   });
 }
+$("#show-forgot").addEventListener("click", () => { $("#forgot").hidden = false; });
+onSubmit("#forgot", async (form) => {
+  const res = await api("/auth/forgot", { method: "POST", json: Object.fromEntries(new FormData(form)) });
+  form.hidden = true;
+  say(res.email ? "Se houver uma conta com esse e-mail, o link chegará em instantes."
+    : "O envio de e-mail não está configurado. Peça o link à Virfi.");
+});
+onSubmit("#reset", async (form) => {
+  const { password } = Object.fromEntries(new FormData(form));
+  token = (await api("/auth/reset", { method: "POST", json: { token: resetToken, password } })).token;
+  sessionStorage.setItem("token", token);
+  resetToken = "";
+  form.reset();
+});
 onSubmit("#origins", (form) =>
   api("/store", { method: "PUT", json: { allowed_origins: form.elements.origins.value.split("\n") } }));
 onSubmit("#product", async (form) => {

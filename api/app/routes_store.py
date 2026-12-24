@@ -1,13 +1,13 @@
 """Painel do lojista e administração."""
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from . import config, credits, security
+from . import config, credits, mail, security
 from .deps import admin, client_ip, current_store, db
 from .models import CreditEntry, Product, Store, new_id
-from .schemas import Credits, Login, ProductIn, Register, Settings
+from .schemas import Credits, Forgot, Login, ProductIn, Register, Reset, Settings
 from .uploads import save_image
 
 router = APIRouter(prefix="/api")
@@ -37,7 +37,7 @@ def register(data: Register, session=Depends(db)):
     if config.SIGNUP_CREDITS:
         credits.add(session, store.id, config.SIGNUP_CREDITS, "créditos de teste")
     session.commit()
-    return {"token": security.make_token(store.id)}
+    return {"token": security.make_token(store)}
 
 
 @router.post("/auth/login", dependencies=[Depends(_limit)])
@@ -45,7 +45,43 @@ def login(data: Login, session=Depends(db)):
     store = session.scalar(select(Store).where(Store.email == data.email.lower()))
     if not store or not security.verify_password(data.password, store.password_hash):
         raise HTTPException(401, "E-mail ou senha incorretos.")
-    return {"token": security.make_token(store.id)}
+    return {"token": security.make_token(store)}
+
+
+RESET_MAX_AGE = 3600
+
+
+def _reset_link(store: Store) -> str:
+    # O token vai depois do "#": não aparece em logs de servidor nem de proxy
+    return f"{config.PUBLIC_URL}/#reset={security.make_token(store, 'reset')}"
+
+
+@router.post("/auth/forgot", status_code=202, dependencies=[Depends(_limit)])
+def forgot(data: Forgot, tasks: BackgroundTasks, session=Depends(db)):
+    """A resposta é sempre igual, para não revelar quais e-mails têm conta."""
+    store = session.scalar(select(Store).where(Store.email == data.email.lower()))
+    if store and config.SMTP_HOST:
+        text = f"Para criar uma nova senha, abra em até 1 hora:\n\n{_reset_link(store)}\n\nSe não foi você, ignore."
+        tasks.add_task(mail.send, store.email, "Virfi: nova senha", text)
+    return {"email": bool(config.SMTP_HOST)}
+
+
+@router.post("/auth/reset", dependencies=[Depends(_limit)])
+def reset(data: Reset, session=Depends(db)):
+    store = security.read_token(data.token, session, Store, "reset", RESET_MAX_AGE)
+    if not store:
+        raise HTTPException(400, "Link inválido, vencido ou já usado.")
+    store.password_hash = security.hash_password(data.password)
+    session.commit()
+    return {"token": security.make_token(store)}
+
+
+@router.post("/admin/stores/{store_id}/reset-link", dependencies=[Depends(admin)])
+def admin_reset_link(store_id: int, session=Depends(db)):
+    store = session.get(Store, store_id)
+    if not store:
+        raise HTTPException(404, "Loja não encontrada.")
+    return {"link": _reset_link(store)}
 
 
 @router.get("/store")

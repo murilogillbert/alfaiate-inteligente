@@ -2,11 +2,27 @@
 
 Data: 23/12/2026. Máquina alvo: RTX 3070 (8 GB), 24 GB RAM, i5-10400F, Windows 11, tudo local.
 
+## 0. Estado atual (24/12/2026)
+
+**O que foi implementado difere do plano original num ponto central:** as medidas não usam o SAM 3D Body. Os pesos dele exigem pedido de acesso, então o motor é o [Anny](https://github.com/naver/anny) ajustado às silhuetas do MediaPipe (a alternativa prevista na seção 3.1).
+
+| Fase | Situação |
+|---|---|
+| 0. Limpeza | Feita no ramo `v2`. Chave e fotos antigas continuam no histórico do git |
+| 1. Provas de conceito | FASHN sem parser na RTX 3070: cerca de 31 s por imagem, pico de 3,6 GB de VRAM. SAM 3D Body não testado |
+| 2. Medidas | Feita com Anny. Entre 4 fotos da mesma pessoa, tórax, cintura e quadril variaram até 1,6 cm |
+| 3. Validação | **Pendente.** Nenhuma comparação com fita métrica |
+| 4. Tamanhos | Feita |
+| 5. Prova virtual | Funciona; testada só com uma peça desenhada |
+| 6. Produto | API, fila, widget, painel, créditos, pagamento (Mercado Pago, não testado em conta real), recuperação de senha, administração, proxy HTTPS e backup. Revisão jurídica pendente |
+
+Como está construído e como rodar: [README](../README.md). As seções 4 e 5 abaixo registram o plano original.
+
 ## 1. Resumo
 
 - **O projeto é comercial** (decidido em 23/12/2026). Só entram modelos e bibliotecas que permitam venda; veja a seção 3.1.
 - **Recomeçar o núcleo** em vez de atualizar. O fluxo atual (OpenPose + SHAPY) usa dependências de 2021, não roda a partir do que está no repositório (faltam os pesos em `shapy/data` e o build do OpenPose) e tem erros que invalidam as medidas.
-- **Medidas:** duas fotos (frente e lado) + altura informada → SAM 3D Body → malha em pose neutra → medição geométrica na malha → calibração com fita métrica.
+- **Medidas:** foto de frente (e de lado, opcional) + altura informada → silhueta (MediaPipe) → ajuste do Anny → medição geométrica na malha → calibração com fita métrica (pendente).
 - **Prova virtual:** FASHN VTON v1.5 **sem o parser humano**, com peças fotografadas estendidas (flat-lay).
 - **Tamanho:** regra separada, comparando as medidas com a tabela da loja. A imagem da prova virtual mostra aparência, **não caimento**.
 
@@ -108,7 +124,7 @@ Então fazemos um fork (Apache-2.0 permite) que remove o parser: sem dependênci
 
 Se o SAM 3D Body for barrado, a alternativa é otimizar o [Anny](https://github.com/naver/anny) diretamente sobre silhuetas e pontos do corpo: tudo Apache, com mais trabalho e precisão desconhecida.
 
-## 4. Arquitetura proposta
+## 4. Arquitetura proposta (plano original)
 
 ```
 Navegador (widget)
@@ -154,7 +170,7 @@ tests/          medições em malhas conhecidas
 docs/
 ```
 
-## 5. Fases
+## 5. Fases (plano original)
 
 | Fase | Entrega | Critério para seguir |
 |---|---|---|
@@ -172,7 +188,7 @@ A **fase 3 decide o projeto**. Se o erro ficar acima do aceitável, as saídas s
 
 | Risco | Mitigação |
 |---|---|
-| Precisão do SAM 3D Body para medidas não é comprovada | Fases 2 e 3 antes de construir interface |
+| Precisão do ajuste do Anny para medidas não é comprovada | Fases 2 e 3 antes de construir interface |
 | Roupa larga distorce as medidas | Instrução de captura e aviso de baixa confiança |
 | 8 GB de VRAM | Um modelo por vez, precisão reduzida, sem estimador de FOV |
 | Cabelo, sapatos e postura alteram a altura aparente | Altura informada como referência; fotos sem sapato |
@@ -182,9 +198,9 @@ A **fase 3 decide o projeto**. Se o erro ficar acima do aceitável, as saídas s
 
 ## 7. O que depende de você
 
-1. Ter fotos flat-lay das peças do catálogo (ou das lojas parceiras).
-2. Pedir acesso aos pesos [facebook/sam-3d-body-dinov3](https://huggingface.co/facebook/sam-3d-body-dinov3) no Hugging Face (envolve aceitar os termos com sua conta).
-3. Autorizar (ou não) a reescrita do histórico do git para remover chave e fotos.
-4. Ter tabelas de medidas das roupas que quer recomendar.
-5. Conseguir voluntários e uma fita métrica para a fase 3.
-6. Revisão jurídica das pendências da seção 3.1.
+1. Fotos de frente e de lado e medidas de fita de voluntários, com consentimento (fase 3).
+2. Fotos de peças reais estendidas (flat-lay).
+3. Conta no Mercado Pago, servidor, domínio e dados para o aviso de privacidade.
+4. Decidir sobre a reescrita do histórico do git para remover chave e fotos.
+5. Revisão jurídica das pendências da seção 3.1 e do aviso de privacidade.
+6. Opcional: pedir acesso aos pesos [facebook/sam-3d-body-dinov3](https://huggingface.co/facebook/sam-3d-body-dinov3), se a validação mostrar que o motor atual não basta.
