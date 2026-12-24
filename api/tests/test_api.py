@@ -104,3 +104,30 @@ def test_tamanho_apertado_pontua_menos_que_folgado():
     result = {r["size"]: r["compatibility"] for r in recommend({"chest": 0.90}, "top", "regular", sizes)}
     assert result["G"] > result.get("P", 0)
     assert recommend({"chest": 1.30}, "top", "regular", sizes) == []
+
+
+def test_consumo_conta_imagens_cobradas_e_desconta_estorno(client):
+    auth, store = register(client, "uso@loja.com")
+    admin = {"X-Admin-Token": "admin-test"}
+    client.post(f"/api/admin/stores/{store['id']}/credits", headers=admin, json={"amount": 5})
+
+    def boom(_inputs):
+        raise RuntimeError("falhou")
+
+    submit(client, store["public_key"])
+    assert queue.process_one("measure", fake_result)
+    submit(client, store["public_key"])
+    assert queue.process_one("measure", boom)
+    days = client.get("/api/store", headers=auth).json()["usage"]["days"]
+    assert len(days) == 30
+    assert sum(d["count"] for d in days) == 1 and days[-1]["count"] == 1
+
+
+def test_troca_de_senha_exige_a_atual_e_encerra_sessoes(client):
+    auth, _ = register(client, "troca@loja.com")
+    body = {"current": "errada", "new": "outra-senha-longa"}
+    assert client.post("/api/store/password", headers=auth, json=body).status_code == 400
+    r = client.post("/api/store/password", headers=auth, json={**body, "current": "senha-bem-longa"})
+    assert r.status_code == 200
+    assert client.get("/api/store", headers=auth).status_code == 401
+    assert client.get("/api/store", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200

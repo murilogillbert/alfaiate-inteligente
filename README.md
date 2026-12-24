@@ -63,6 +63,27 @@ docker compose --profile tryon up -d --build
 
 A porta só é publicada em `127.0.0.1`.
 
+## Widget e painel
+
+A loja cola um código do painel (aba **Instalar widget**), em uma de duas formas:
+
+```html
+<!-- botão flutuante -->
+<script src="https://SEU-DOMINIO/widget.js" data-store-key="pk_..." data-product-id="SKU" defer></script>
+
+<!-- formulário dentro da página -->
+<div id="virfi"></div>
+<script src="https://SEU-DOMINIO/widget.js" data-store-key="pk_..." data-target="#virfi" defer></script>
+```
+
+O cliente informa altura, peso e modelagem, e para cada foto (frente e lado)
+escolhe entre tirar na hora, com contorno do corpo e contagem regressiva, ou
+enviar do aparelho. A câmera exige https (ou `localhost`); se a loja restringir a
+câmera pelo cabeçalho `Permissions-Policy`, resta o envio de arquivo.
+
+No painel: consumo dos últimos 30 dias, produtos com editor da tabela de medidas,
+importação e exportação em CSV, código por produto, créditos e troca de senha.
+
 ## Créditos e pagamento
 
 A loja escolhe um pacote no painel. Os pacotes vêm de `CREDIT_PACKS` no `.env` (`quantidade:preço`, ex.: `1000:220,5000:990`).

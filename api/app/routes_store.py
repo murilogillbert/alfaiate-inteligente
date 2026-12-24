@@ -1,4 +1,6 @@
 """Painel do lojista e administração."""
+from datetime import timedelta
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -6,8 +8,8 @@ from sqlalchemy.exc import IntegrityError
 
 from . import config, credits, mail, security
 from .deps import admin, client_ip, current_store, db
-from .models import CreditEntry, Product, Store, new_id
-from .schemas import Credits, Forgot, Login, ProductIn, Register, Reset, Settings
+from .models import CreditEntry, Product, Store, new_id, now
+from .schemas import ChangePassword, Credits, Forgot, Login, ProductIn, Register, Reset, Settings
 from .uploads import save_image
 
 router = APIRouter(prefix="/api")
@@ -84,6 +86,39 @@ def admin_reset_link(store_id: int, session=Depends(db)):
     return {"link": _reset_link(store)}
 
 
+@router.post("/store/password", dependencies=[Depends(_limit)])
+def change_password(data: ChangePassword, store: Store = Depends(current_store), session=Depends(db)):
+    """Trocar a senha encerra as outras sessões; devolve o token da sessão atual."""
+    store = session.get(Store, store.id)
+    if not security.verify_password(data.current, store.password_hash):
+        raise HTTPException(400, "Senha atual incorreta.")
+    store.password_hash = security.hash_password(data.new)
+    session.commit()
+    return {"token": security.make_token(store)}
+
+
+USAGE_DAYS = 30
+BRASILIA = timedelta(hours=-3)
+
+
+def _usage(session, store_id: int) -> dict:
+    """Imagens cobradas por dia: débitos menos estornos, ligados a um pedido."""
+    today = (now() + BRASILIA).date()
+    counts = {today - timedelta(days=n): 0 for n in range(USAGE_DAYS - 1, -1, -1)}
+    rows = session.execute(
+        select(CreditEntry.delta, CreditEntry.created_at).where(
+            CreditEntry.store_id == store_id,
+            CreditEntry.job_id.is_not(None),
+            CreditEntry.created_at >= now() - timedelta(days=USAGE_DAYS + 1),
+        )
+    )
+    for delta, at in rows:
+        day = (at + BRASILIA).date()
+        if day in counts:
+            counts[day] -= delta
+    return {"days": [{"date": d.isoformat(), "count": max(0, n)} for d, n in counts.items()]}
+
+
 @router.get("/store")
 def profile(store: Store = Depends(current_store), session=Depends(db)):
     entries = session.scalars(
@@ -98,6 +133,7 @@ def profile(store: Store = Depends(current_store), session=Depends(db)):
         "public_key": store.public_key,
         "allowed_origins": store.allowed_origins,
         "snippet": snippet,
+        "usage": _usage(session, store.id),
         "history": [{"delta": e.delta, "reason": e.reason, "at": e.created_at.isoformat()} for e in entries],
     }
 

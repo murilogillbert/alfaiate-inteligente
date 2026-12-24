@@ -4,6 +4,7 @@ if (params.get("key")) {
   script.src = "/widget.js";
   script.dataset.storeKey = params.get("key");
   script.dataset.productId = params.get("product") || "";
+  if (params.get("inline")) script.dataset.target = "#virfi";
   document.body.append(script);
   document.querySelector("[name=key]").value = params.get("key");
   document.querySelector("[name=product]").value = params.get("product") || "";

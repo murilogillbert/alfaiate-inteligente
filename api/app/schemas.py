@@ -14,6 +14,11 @@ class Login(BaseModel):
     password: str = Field(max_length=128)
 
 
+class ChangePassword(BaseModel):
+    current: str = Field(max_length=128)
+    new: str = Field(min_length=10, max_length=128)
+
+
 class Settings(BaseModel):
     allowed_origins: list[str] = Field(max_length=20)
 

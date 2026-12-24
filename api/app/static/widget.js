@@ -1,9 +1,14 @@
-/* Virfi - botão flutuante de recomendação de tamanho.
-   <script src=".../widget.js" data-store-key="pk_..." data-product-id="SKU" defer></script> */
+/* Virfi - recomendação de tamanho por foto.
+   Botão flutuante:
+     <script src=".../widget.js" data-store-key="pk_..." data-product-id="SKU" defer></script>
+   Dentro de um bloco da página:
+     <div id="virfi"></div>
+     <script src=".../widget.js" data-store-key="pk_..." data-target="#virfi" defer></script> */
 (() => {
   const script = document.currentScript;
   const key = script.dataset.storeKey;
   const productId = script.dataset.productId || "";
+  const target = script.dataset.target;
   const origin = new URL(script.src).origin;
   const api = origin + "/api/public";
   if (!key) return;
@@ -17,68 +22,281 @@
     return res.status === 204 ? null : res;
   };
 
+  const VIEWS = {
+    front: { title: "Foto de frente", tip: "De frente para a câmera, pés na largura do quadril e braços um pouco afastados do corpo." },
+    side: { title: "Foto de lado", tip: "Vire de lado (90°), pés juntos, braços soltos ao longo do corpo, olhando para a frente." },
+  };
+  // Contornos do guia da câmera (viewBox 100 x 200)
+  const GUIDES = {
+    front: '<circle cx="50" cy="22" r="12"/><path d="M45 34 L44 39 L31 44 L20 98 L26 100 L36 60 L38 88 L34 104 L36 190 L46 190 L49 112 L51 112 L54 190 L64 190 L66 104 L62 88 L64 60 L74 100 L80 98 L69 44 L56 39 L55 34"/>',
+    side: '<circle cx="50" cy="22" r="12"/><path d="M46 34 L42 46 L40 66 L45 88 L40 104 L44 146 L44 190 L60 190 L54 184 L55 146 L60 104 L56 90 L59 62 L55 44 L53 34"/>',
+  };
+  const figure = (view) => `<svg viewBox="0 0 100 200" aria-hidden="true">${GUIDES[view]}</svg>`;
+
   // Shadow DOM: o CSS da loja não interfere no widget e vice-versa
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
     <style>
-      :host { all: initial; }
+      :host { all: initial; display: block; }
       * { box-sizing: border-box; font-family: system-ui, sans-serif; }
       .fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; border: 0; border-radius: 28px;
              padding: 14px 20px; background: #1f2a44; color: #fff; font-size: 15px; cursor: pointer;
              box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-      .panel { position: fixed; right: 20px; bottom: 84px; z-index: 2147483000; width: min(360px, calc(100vw - 40px));
-               max-height: min(620px, calc(100vh - 110px)); overflow: auto; background: #fff; color: #1c1c1e;
-               border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 18px; font-size: 14px; }
-      h2 { margin: 0 0 6px; font-size: 18px; } h3 { margin: 14px 0 6px; font-size: 15px; }
+      .panel { background: #fff; color: #1c1c1e; border-radius: 14px; padding: 18px; font-size: 14px; }
+      .floating .panel { position: fixed; right: 20px; bottom: 84px; z-index: 2147483000; width: min(380px, calc(100vw - 40px));
+             max-height: min(660px, calc(100vh - 110px)); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+      .inline .panel { max-width: 440px; margin: 0 auto; border: 1px solid #e2e2e6; }
+      h2 { margin: 0 0 4px; font-size: 18px; } h3 { margin: 14px 0 6px; font-size: 15px; }
       p { margin: 6px 0; line-height: 1.4; }
+      .muted { color: #6b6b72; font-size: 12px; }
       label { display: block; margin: 10px 0 4px; font-weight: 600; }
-      input[type=number], select, input[type=file] { width: 100%; padding: 8px; border: 1px solid #c8c8cd; border-radius: 8px; }
-      .check { display: flex; gap: 8px; font-weight: 400; margin-top: 12px; }
-      button.main { width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 8px; background: #1f2a44; color: #fff; cursor: pointer; }
-      button.link { border: 0; background: none; color: #1f2a44; text-decoration: underline; cursor: pointer; padding: 6px 0; }
+      input[type=number], select { width: 100%; margin-top: 4px; padding: 9px; border: 1px solid #c8c8cd; border-radius: 8px; font-size: 15px; }
+      .check { display: flex; gap: 8px; font-weight: 400; margin-top: 12px; line-height: 1.35; }
+      .btn { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #1f2a44; border-radius: 8px; background: #1f2a44; color: #fff; font-size: 14px; cursor: pointer; }
+      .btn.ghost { background: #fff; color: #1f2a44; }
+      .link { border: 0; background: none; color: #1f2a44; text-decoration: underline; cursor: pointer; padding: 6px 0; font-size: 13px; }
       button:disabled { opacity: .5; cursor: default; }
-      .size { display: flex; justify-content: space-between; padding: 8px 10px; border: 1px solid #e2e2e6; border-radius: 8px; margin: 6px 0; }
+      .example { display: flex; justify-content: center; }
+      .example svg { height: 150px; fill: #eceef3; stroke: #1f2a44; stroke-width: 1.5; }
+      .shots { display: flex; gap: 10px; }
+      .shots figure { flex: 1; margin: 0; text-align: center; }
+      .shots img { width: 100%; height: 190px; object-fit: contain; background: #f4f4f6; border-radius: 8px; }
+      .size { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #e2e2e6; border-radius: 8px; margin: 6px 0; }
       .warn { background: #fff4d6; border-radius: 8px; padding: 8px 10px; }
       .error { background: #fde2e1; border-radius: 8px; padding: 8px 10px; }
       img.preview { width: 100%; border-radius: 8px; }
+      .camera { position: fixed; inset: 0; z-index: 2147483001; background: #000; color: #fff; display: flex; flex-direction: column; }
+      .stage { position: relative; flex: 1; min-height: 0; }
+      .stage video { width: 100%; height: 100%; object-fit: contain; }
+      .stage video.mirror { transform: scaleX(-1); }
+      .stage svg { position: absolute; left: 0; top: 3%; width: 100%; height: 94%; fill: none; stroke: #fff; stroke-width: 1;
+                   stroke-dasharray: 4 3; opacity: .7; pointer-events: none; }
+      .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+               font-size: 120px; font-weight: 700; text-shadow: 0 2px 12px #000; pointer-events: none; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 10px; }
+      .bar p { width: 100%; text-align: center; margin: 0; }
+      .bar button, .bar select { padding: 11px 16px; border: 0; border-radius: 8px; font-size: 14px; cursor: pointer; }
+      .bar select { width: auto; margin: 0; }
+      .bar .shoot { background: #fff; color: #000; font-weight: 700; }
       [hidden] { display: none !important; }
     </style>
-    <button class="fab" type="button" aria-expanded="false">Qual é o meu tamanho?</button>
-    <section class="panel" role="dialog" aria-label="Alfaiate Inteligente" hidden>
-      <form>
-        <h2>Alfaiate Inteligente</h2>
-        <p>Envie duas fotos de corpo inteiro, de frente e de lado, e descubra o tamanho ideal.</p>
-        <p>Use roupa justa, braços um pouco afastados, câmera na altura da cintura a cerca de 3 metros.</p>
-        <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" required></label>
-        <label>Modelagem do corpo
-          <select name="sex" required><option value="">Selecione</option><option value="female">Feminina</option><option value="male">Masculina</option></select>
-        </label>
-        <label>Peso (kg)<input name="weight_kg" type="number" min="30" max="250" step="0.1" required></label>
-        <label>Foto de frente<input name="front" type="file" accept="image/*" required></label>
-        <label>Foto de lado<input name="side" type="file" accept="image/*" required></label>
-        <label class="check"><input name="consent" type="checkbox" value="true" required>
-          Autorizo o uso das fotos para calcular minhas medidas. Elas são apagadas após o processamento e o resultado em até 24 horas.
-          <a href="${origin}/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></label>
-        <button class="main" type="submit">Calcular</button>
-      </form>
-      <div class="out" aria-live="polite"></div>
-    </section>`;
+    <div class="${target ? "inline" : "floating"}">
+      <button class="fab" type="button" aria-expanded="false">Qual é o meu tamanho?</button>
+      <section class="panel" role="dialog" aria-label="Alfaiate Inteligente" hidden></section>
+      <div class="camera" role="dialog" aria-label="Câmera" hidden></div>
+    </div>`;
 
   const $ = (sel) => root.querySelector(sel);
-  const fab = $(".fab"), panel = $(".panel"), form = $("form"), out = $(".out");
+  const fab = $(".fab"), panel = $(".panel"), camera = $(".camera");
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
     if (cls) node.className = cls;
     return node;
   };
-  let tryon = false, jobId = null;
+  const button = (text, onClick, cls = "btn") => {
+    const b = el("button", text, cls);
+    b.type = "button";
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const html = (markup, cls) => {
+    const node = el("div", "", cls);
+    node.innerHTML = markup; // só conteúdo fixo deste arquivo
+    return node;
+  };
 
-  fab.addEventListener("click", () => {
-    panel.hidden = !panel.hidden;
-    fab.setAttribute("aria-expanded", String(!panel.hidden));
-  });
+  const person = { height_cm: "", sex: "", weight_kg: "" };
+  const photos = { front: null, side: null };
+  let tryon = false, jobId = null, stream = null, facing = "user", timer = null, urls = [];
+
+  const url = (blob) => {
+    const u = URL.createObjectURL(blob);
+    urls.push(u);
+    return u;
+  };
+  const screen = (...nodes) => {
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls = [];
+    panel.replaceChildren(...nodes.filter(Boolean));
+    panel.scrollTop = 0;
+  };
+  const header = (step, title) => [el("p", `Passo ${step} de 4`, "muted"), el("h2", title)];
+
+  // ---------- passo 1: dados ----------
+  const dataStep = () => {
+    const form = html(`
+      <form>
+        <p class="muted">Passo 1 de 4</p>
+        <h2>Descubra o seu tamanho</h2>
+        <p>Informe seus dados e tire duas fotos de corpo inteiro.</p>
+        <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" inputmode="numeric" required></label>
+        <label>Peso (kg)<input name="weight_kg" type="number" min="30" max="250" step="0.1" inputmode="decimal" required></label>
+        <label>Modelagem do corpo
+          <select name="sex" required><option value="">Selecione</option><option value="female">Feminina</option><option value="male">Masculina</option></select>
+        </label>
+        <button class="btn" type="submit">Continuar</button>
+      </form>`).querySelector("form");
+    for (const name of Object.keys(person)) form.elements[name].value = person[name];
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      for (const name of Object.keys(person)) person[name] = form.elements[name].value;
+      photoStep("front");
+    });
+    screen(form);
+  };
+
+  // ---------- passos 2 e 3: fotos ----------
+  const next = (view) => (view === "front" && !photos.side ? photoStep("side") : reviewStep());
+
+  const photoStep = (view, message) => {
+    const input = el("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.name = view;
+    input.hidden = true;
+    input.addEventListener("change", () => {
+      if (!input.files[0]) return;
+      photos[view] = input.files[0];
+      next(view);
+    });
+    screen(
+      ...header(view === "front" ? 2 : 3, VIEWS[view].title),
+      message && el("p", message, "error"),
+      html(figure(view), "example"),
+      el("p", VIEWS[view].tip),
+      el("p", "Use roupa justa e um fundo liso. Câmera na altura da cintura, a cerca de 3 metros, com o corpo inteiro aparecendo.", "muted"),
+      navigator.mediaDevices?.getUserMedia && button("Tirar foto agora", () => openCamera(view)),
+      button("Enviar foto do aparelho", () => input.click(), "btn ghost"),
+      input,
+      button("Voltar", () => (view === "front" ? dataStep() : photoStep("front")), "link"),
+    );
+  };
+
+  // ---------- câmera ----------
+  const stopStream = () => {
+    clearInterval(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+  };
+  const closeCamera = () => {
+    stopStream();
+    camera.hidden = true;
+    camera.replaceChildren();
+  };
+
+  let audio = null;
+  const beep = (freq) => {
+    if (!audio) return;
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.frequency.value = freq;
+    gain.gain.value = 0.2;
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.15);
+  };
+
+  const openCamera = async (view) => {
+    closeCamera();
+    camera.hidden = false;
+    const video = el("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.className = facing === "user" ? "mirror" : "";
+    const stage = html(figure(view), "stage");
+    const count = el("div", "", "count");
+    stage.prepend(video);
+    stage.append(count);
+
+    const delay = el("select");
+    delay.setAttribute("aria-label", "Tempo para se posicionar");
+    for (const s of [3, 10, 15]) delay.append(new Option(`${s} segundos`, s, s === 10, s === 10));
+    const shoot = button("Iniciar contagem", () => countdown(view, video, count, Number(delay.value), shoot), "shoot");
+    shoot.disabled = true;
+    const flip = button("Virar câmera", () => {
+      facing = facing === "user" ? "environment" : "user";
+      openCamera(view);
+    }, "");
+    const bar = el("div", "", "bar");
+    bar.append(el("p", `${VIEWS[view].title}: encaixe o corpo no contorno.`), delay, shoot, flip, button("Fechar", closeCamera, ""));
+    camera.replaceChildren(stage, bar);
+
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      // A pessoa pode ter fechado enquanto o navegador pedia permissão
+      if (!video.isConnected) return media.getTracks().forEach((t) => t.stop());
+      stream = media;
+      video.srcObject = media;
+      await video.play();
+      shoot.disabled = false;
+    } catch (error) {
+      if (!video.isConnected) return;
+      closeCamera();
+      photoStep(view, error.name === "NotAllowedError"
+        ? "A câmera não foi autorizada. Libere o acesso no navegador ou envie uma foto do aparelho."
+        : "Não consegui abrir a câmera. Envie uma foto do aparelho.");
+    }
+  };
+
+  const countdown = (view, video, count, seconds, shoot) => {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    audio ||= Context ? new Context() : null;
+    audio?.resume();
+    shoot.disabled = true;
+    let left = seconds;
+    const tick = () => {
+      count.textContent = left;
+      beep(left <= 3 ? 880 : 520);
+      left -= 1;
+    };
+    tick();
+    timer = setInterval(() => {
+      if (left > 0) return tick();
+      clearInterval(timer);
+      beep(1320);
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0); // sem espelhar
+      canvas.toBlob((blob) => {
+        closeCamera();
+        photos[view] = blob;
+        next(view);
+      }, "image/jpeg", 0.92);
+    }, 1000);
+  };
+
+  // ---------- passo 4: conferir e enviar ----------
+  const reviewStep = () => {
+    const shots = el("div", "", "shots");
+    for (const view of ["front", "side"]) {
+      const box = el("figure");
+      const img = el("img");
+      img.alt = VIEWS[view].title;
+      box.append(img, button("Trocar", () => {
+        photos[view] = null;
+        photoStep(view);
+      }, "link"));
+      shots.append(box);
+    }
+    const form = html(`
+      <form>
+        <label class="check"><input name="consent" type="checkbox" required>
+          <span>Autorizo o uso das fotos para calcular minhas medidas. Elas são apagadas após o processamento e o resultado em até 24 horas.
+          <a href="${origin}/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></span></label>
+        <button class="btn" type="submit">Calcular meu tamanho</button>
+      </form>`).querySelector("form");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      send();
+    });
+    screen(...header(4, "Confira as fotos"), el("p", "O corpo inteiro precisa aparecer, da cabeça aos pés."), shots, form);
+    shots.querySelectorAll("img").forEach((img, i) => { img.src = url(photos[i ? "side" : "front"]); });
+  };
 
   const wait = async (id) => {
     for (let i = 0; i < 400; i++) {
@@ -90,18 +308,38 @@
     throw new Error("O processamento está demorando. Tente novamente mais tarde.");
   };
 
+  const send = async () => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries(person)) data.append(name, value);
+    data.append("front", photos.front, "frente.jpg");
+    data.append("side", photos.side, "lado.jpg");
+    data.append("product_id", productId);
+    data.append("consent", "true");
+    screen(el("h2", "Analisando suas fotos…"), el("p", "Isso pode levar alguns segundos."));
+    try {
+      jobId = (await (await call("/measurements", { method: "POST", body: data })).json()).job_id;
+      show(await wait(jobId));
+    } catch (error) {
+      screen(
+        el("h2", "Não deu certo"),
+        el("p", error.message, "error"),
+        button("Revisar fotos", reviewStep),
+        button("Voltar ao início", dataStep, "btn ghost"),
+      );
+    }
+  };
+
+  // ---------- resultado ----------
   const LABELS = { height: "Altura", chest: "Busto/tórax", under_bust: "Sob o busto", waist: "Cintura", hips: "Quadril",
     thigh: "Coxa", neck: "Pescoço", shoulder_width: "Ombros", arm_length: "Braço", inseam: "Entrepernas" };
 
   const tryOnButton = (product) => {
-    const button = el("button", `Ver em mim: ${product.name}`, "link");
-    button.type = "button";
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      button.textContent = "Gerando a visualização…";
+    const b = button(`Ver em mim: ${product.name}`, async () => {
+      b.disabled = true;
+      b.textContent = "Gerando a visualização…";
       try {
         const data = new FormData();
-        data.append("front", form.elements.front.files[0]);
+        data.append("front", photos.front, "frente.jpg");
         data.append("product_id", product.product_id);
         data.append("consent", "true");
         const { job_id } = await (await call("/tryon", { method: "POST", body: data })).json();
@@ -109,71 +347,82 @@
         const blob = await (await call(`/jobs/${job_id}/image`)).blob();
         const img = el("img", "", "preview");
         img.alt = `Visualização de ${product.name}`;
-        img.src = URL.createObjectURL(blob);
-        button.replaceWith(img, el("p", "Imagem ilustrativa: não representa o caimento. Use o tamanho recomendado."));
+        img.src = url(blob);
+        b.replaceWith(img, el("p", "Imagem ilustrativa: não representa o caimento. Use o tamanho recomendado."));
       } catch (error) {
-        button.replaceWith(el("p", error.message, "error"));
+        b.replaceWith(el("p", error.message, "error"));
       }
-    });
-    return button;
+    }, "btn ghost");
+    return b;
+  };
+
+  const forget = () => {
+    photos.front = photos.side = null;
   };
 
   const show = (job) => {
     const { measurements, warnings, confidence } = job.result;
-    out.replaceChildren(el("h2", "Seu resultado"), el("p", `Confiança da leitura: ${confidence}`));
-    warnings.forEach((w) => out.append(el("p", w, "warn")));
-    out.append(el("h3", "Tamanhos recomendados"));
+    const nodes = [el("h2", "Seu resultado"), el("p", `Confiança da leitura: ${confidence}`, "muted")];
+    warnings.forEach((w) => nodes.push(el("p", w, "warn")));
+    nodes.push(el("h3", "Tamanhos recomendados"));
     const found = job.recommendations.filter((r) => r.sizes.length);
-    if (!found.length) out.append(el("p", "Nenhum tamanho com boa compatibilidade nesta peça."));
+    if (!found.length) nodes.push(el("p", "Nenhum tamanho com boa compatibilidade nesta peça."));
     found.forEach((product) => {
-      out.append(el("p", product.name));
+      nodes.push(el("p", product.name));
       product.sizes.slice(0, 3).forEach((s) => {
         const row = el("div", "", "size");
         row.append(el("strong", `Tamanho ${s.size}`), el("span", `${s.compatibility}% ${s.notes.join(", ")}`));
-        out.append(row);
+        nodes.push(row);
       });
-      if (tryon && product.product_id === productId) out.append(tryOnButton(product));
+      if (tryon && product.product_id === productId) nodes.push(tryOnButton(product));
     });
-    out.append(el("h3", "Suas medidas (estimativas)"));
+    nodes.push(el("h3", "Suas medidas (estimativas)"));
     Object.entries(LABELS).forEach(([k, label]) => {
-      if (measurements[k]) out.append(el("p", `${label}: ${(measurements[k].value * 100).toFixed(1)} cm`));
+      if (measurements[k]) nodes.push(el("p", `${label}: ${(measurements[k].value * 100).toFixed(1)} cm`));
     });
-    const again = el("button", "Refazer", "link");
-    again.type = "button";
-    again.addEventListener("click", () => { out.replaceChildren(); form.hidden = false; });
-    const erase = el("button", "Apagar meus dados agora", "link");
-    erase.type = "button";
-    erase.addEventListener("click", async () => {
-      await call(`/jobs/${jobId}`, { method: "DELETE" });
-      form.reset();
-      out.replaceChildren(el("p", "Dados apagados."));
-      form.hidden = false;
-    });
-    out.append(again, document.createTextNode("  "), erase);
+    nodes.push(
+      button("Refazer", () => { forget(); dataStep(); }, "btn ghost"),
+      button("Apagar meus dados agora", async () => {
+        try {
+          await call(`/jobs/${jobId}`, { method: "DELETE" });
+        } catch (error) {
+          return panel.append(el("p", error.message, "error"));
+        }
+        forget();
+        Object.keys(person).forEach((k) => { person[k] = ""; });
+        screen(el("p", "Dados apagados."), button("Começar de novo", dataStep));
+      }, "link"),
+    );
+    screen(...nodes);
   };
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
-    data.append("product_id", productId);
-    form.hidden = true;
-    out.replaceChildren(el("p", "Analisando suas fotos…"));
-    try {
-      jobId = (await (await call("/measurements", { method: "POST", body: data })).json()).job_id;
-      show(await wait(jobId));
-    } catch (error) {
-      out.replaceChildren(el("p", error.message, "error"));
-      form.hidden = false;
-    }
+  // ---------- abertura ----------
+  const toggle = () => {
+    panel.hidden = !panel.hidden;
+    fab.setAttribute("aria-expanded", String(!panel.hidden));
+    if (panel.hidden) closeCamera();
+  };
+  fab.addEventListener("click", toggle);
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !camera.hidden) closeCamera();
   });
+  window.addEventListener("pagehide", closeCamera);
 
   call(`/config?product_id=${encodeURIComponent(productId)}`)
     .then((res) => res.json())
     .then((config) => {
-      if (!config.available) return; // sem créditos: não mostra o botão
+      if (!config.available) return; // sem créditos: não mostra nada
       tryon = config.tryon;
-      if (config.product && config.product.sex !== "unisex") form.elements.sex.value = config.product.sex;
-      document.body.append(host);
+      if (config.product && config.product.sex !== "unisex") person.sex = config.product.sex;
+      const place = target ? document.querySelector(target) : document.body;
+      if (!place) return console.warn("Virfi: não encontrei o elemento", target);
+      if (target) {
+        fab.hidden = true;
+        panel.hidden = false;
+        panel.setAttribute("role", "region");
+      }
+      dataStep();
+      place.append(host);
     })
     .catch((error) => console.warn("Virfi:", error.message));
 })();

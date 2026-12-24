@@ -41,41 +41,127 @@
     </section>
 
     <div id="app" hidden>
-      <section>
-        <h2>Créditos: <span id="credits">0</span></h2>
-        <p>Um crédito por imagem processada com sucesso.</p>
-        <h3>Comprar créditos</h3>
-        <p id="packs"></p>
-        <p id="instructions"></p>
-        <ul id="orders"></ul>
-        <h3>Extrato</h3>
-        <ul id="history"></ul>
-      </section>
-      <section>
-        <h2>Integração</h2>
-        <p>Cole antes de <code>&lt;/body&gt;</code>. Na página de um produto, acrescente <code>data-product-id="CÓDIGO"</code>.</p>
-        <textarea id="snippet" readonly rows="3"></textarea>
-        <form id="origins">
-          <label>Sites autorizados (um por linha, ex.: https://sualoja.com.br)<textarea name="origins" rows="3"></textarea></label>
-          <button>Salvar sites</button>
-        </form>
-      </section>
-      <section>
-        <h2>Produtos</h2>
-        <table><thead><tr><th>Código</th><th>Nome</th><th>Tamanhos</th><th></th></tr></thead><tbody id="products"></tbody></table>
-        <form id="product">
-          <h3 id="form-title">Novo produto</h3>
-          <label>Código na loja (SKU)<input name="external_id" required></label>
-          <label>Nome<input name="name" required></label>
-          <label>Tipo<select name="category"><option value="top">Parte de cima</option><option value="bottom">Parte de baixo</option><option value="one-piece">Peça única</option></select></label>
-          <label>Modelagem<select name="fit"><option value="regular">Regular</option><option value="slim">Justa</option><option value="loose">Ampla</option></select></label>
-          <label>Público<select name="sex"><option value="unisex">Unissex</option><option value="female">Feminino</option><option value="male">Masculino</option></select></label>
-          <label>Tamanhos: medidas do corpo em cm, um por linha no formato <code>P; busto 70-75; cintura 60-66; quadril 86-92</code>
-            <textarea name="sizes" rows="4" required></textarea></label>
-          <label>Foto da peça estendida, sem modelo (para a prova virtual)<input name="image" type="file" accept="image/*"></label>
-          <button>Salvar produto</button> <button type="reset">Limpar</button>
-        </form>
-      </section>
+      <nav id="tabs">
+        <a href="#resumo">Visão geral</a>
+        <a href="#produtos">Produtos</a>
+        <a href="#instalar">Instalar widget</a>
+        <a href="#creditos">Créditos</a>
+        <a href="#conta">Conta</a>
+      </nav>
+
+      <div data-tab="resumo">
+        <div class="cards">
+          <section><span>Créditos disponíveis</span><strong id="credits">0</strong></section>
+          <section><span>Imagens em 7 dias</span><strong id="used7">0</strong></section>
+          <section><span>Imagens em 30 dias</span><strong id="used30">0</strong></section>
+          <section><span>Produtos cadastrados</span><strong id="total">0</strong></section>
+        </div>
+        <p id="low" class="notice" hidden></p>
+        <section>
+          <h2>Consumo nos últimos 30 dias</h2>
+          <div id="chart" class="chart"></div>
+        </section>
+        <section id="steps">
+          <h2>Primeiros passos</h2>
+          <ul id="checklist"></ul>
+        </section>
+      </div>
+
+      <div data-tab="produtos" hidden>
+        <section>
+          <div class="row">
+            <h2>Produtos</h2>
+            <input id="search" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar produto">
+            <button id="new-product" type="button">Novo produto</button>
+          </div>
+          <div class="scroll">
+            <table><thead><tr><th>Foto</th><th>Código</th><th>Nome</th><th>Tamanhos</th><th></th></tr></thead><tbody id="products"></tbody></table>
+          </div>
+          <p id="empty" hidden>Nenhum produto encontrado.</p>
+        </section>
+
+        <section id="editor" hidden>
+          <form id="product">
+            <h3 id="form-title">Novo produto</h3>
+            <div class="grid">
+              <label>Código na loja (SKU)<input name="external_id" required maxlength="120"></label>
+              <label>Nome<input name="name" required maxlength="200"></label>
+              <label>Tipo<select name="category"><option value="top">Parte de cima</option><option value="bottom">Parte de baixo</option><option value="one-piece">Peça única</option></select></label>
+              <label>Modelagem<select name="fit"><option value="regular">Regular</option><option value="slim">Justa</option><option value="loose">Ampla</option></select></label>
+              <label>Público<select name="sex"><option value="unisex">Unissex</option><option value="female">Feminino</option><option value="male">Masculino</option></select></label>
+              <label>Foto da peça estendida, sem modelo (prova virtual)<input name="image" type="file" accept="image/*"></label>
+            </div>
+            <h4>Tabela de medidas do corpo, em cm</h4>
+            <div class="scroll">
+              <table class="sizes">
+                <thead><tr><th>Tamanho</th><th>Busto/tórax</th><th>Cintura</th><th>Quadril</th><th></th></tr></thead>
+                <tbody id="sizes"></tbody>
+              </table>
+            </div>
+            <p><button type="button" id="add-size" class="ghost">Adicionar tamanho</button></p>
+            <button>Salvar produto</button> <button type="button" id="cancel" class="ghost">Cancelar</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Importar por planilha</h2>
+          <p>Um arquivo CSV com uma linha por tamanho. Produtos com o mesmo código são atualizados.</p>
+          <p><button type="button" id="template" class="ghost">Baixar modelo</button>
+             <button type="button" id="export" class="ghost">Exportar meus produtos</button></p>
+          <label>Enviar CSV<input id="import" type="file" accept=".csv,text/csv"></label>
+          <ul id="import-log"></ul>
+        </section>
+      </div>
+
+      <div data-tab="instalar" hidden>
+        <section>
+          <h2>Botão flutuante</h2>
+          <p>Cole antes de <code>&lt;/body&gt;</code>. Escolha um produto para recomendar o tamanho daquela peça.</p>
+          <label>Produto<select id="snippet-product"></select></label>
+          <textarea id="snippet" readonly rows="3"></textarea>
+          <p><button type="button" data-copy="#snippet">Copiar</button> <a id="try" target="_blank" rel="noopener">Testar este código</a></p>
+        </section>
+        <section>
+          <h2>Dentro da página</h2>
+          <p>Cole onde o formulário de fotos deve aparecer, por exemplo abaixo do botão de comprar.</p>
+          <textarea id="snippet-inline" readonly rows="4"></textarea>
+          <p><button type="button" data-copy="#snippet-inline">Copiar</button> <a id="try-inline" target="_blank" rel="noopener">Testar este código</a></p>
+          <p class="hint">A câmera só funciona em páginas com https. O widget não aparece quando a loja está sem créditos.</p>
+        </section>
+        <section>
+          <form id="origins">
+            <h2>Sites autorizados</h2>
+            <label>Um por linha, ex.: https://sualoja.com.br<textarea name="origins" rows="3"></textarea></label>
+            <button>Salvar sites</button>
+          </form>
+        </section>
+      </div>
+
+      <div data-tab="creditos" hidden>
+        <section>
+          <h2>Comprar créditos</h2>
+          <p>Um crédito por imagem processada com sucesso.</p>
+          <p id="packs"></p>
+          <p id="instructions"></p>
+          <ul id="orders"></ul>
+        </section>
+        <section>
+          <h2>Extrato</h2>
+          <ul id="history"></ul>
+        </section>
+      </div>
+
+      <div data-tab="conta" hidden>
+        <section>
+          <form id="password">
+            <h2>Trocar senha</h2>
+            <p id="account"></p>
+            <label>Senha atual<input name="current" type="password" autocomplete="current-password" required></label>
+            <label>Nova senha (mínimo 10 caracteres)<input name="new" type="password" autocomplete="new-password" minlength="10" required></label>
+            <button>Trocar senha</button>
+          </form>
+        </section>
+      </div>
     </div>
   </main>
   <script src="/static/painel.js"></script>

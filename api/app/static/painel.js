@@ -1,14 +1,22 @@
 const $ = (s) => document.querySelector(s);
-const FIELDS = { busto: "chest", torax: "chest", "tórax": "chest", cintura: "waist", quadril: "hips" };
 const NAMES = { chest: "busto", waist: "cintura", hips: "quadril" };
+const MEASURES = Object.keys(NAMES);
+const LOW_CREDITS = 50;
 let token = sessionStorage.getItem("token");
 let editing = null;
+let products = [];
+let store = null;
 let resetToken = location.hash.startsWith("#reset=") ? location.hash.slice(7) : "";
 if (resetToken) history.replaceState(null, "", location.pathname);  // tira o token da barra de endereço
 
-const say = (text) => { $("#message").textContent = text; $("#message").hidden = !text; };
+const say = (text, ok = false) => {
+  $("#message").textContent = text;
+  $("#message").hidden = !text;
+  $("#message").classList.toggle("ok", ok);
+  if (text) scrollTo({ top: 0 });
+};
 
-async function api(path, { method = "GET", json, body } = {}) {
+async function api(path, { method = "GET", json, body, blob } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (json) { headers["Content-Type"] = "application/json"; body = JSON.stringify(json); }
@@ -19,75 +27,312 @@ async function api(path, { method = "GET", json, body } = {}) {
     const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : data.detail;
     throw new Error(detail || `Erro ${res.status}`);
   }
-  return res.status === 204 ? null : res.json();
+  if (res.status === 204) return null;
+  return blob ? res.blob() : res.json();
 }
 
-function parseSizes(text) {
-  return text.split("\n").filter((l) => l.trim()).map((line) => {
-    const [label, ...parts] = line.split(";").map((p) => p.trim());
-    const size = { label };
-    for (const part of parts.filter(Boolean)) {
-      const m = part.match(/^(\S+)\s+([\d.,]+)\s*-\s*([\d.,]+)$/);
-      const field = m && FIELDS[m[1].toLowerCase()];
-      if (!field) throw new Error(`Não entendi "${part}" no tamanho ${label}.`);
-      size[field] = [m[2], m[3]].map((n) => Number(n.replace(",", ".")));
-    }
-    return size;
-  });
-}
-
-const formatSizes = (sizes) => sizes.map((s) =>
-  [s.label, ...Object.keys(NAMES).filter((k) => s[k]).map((k) => `${NAMES[k]} ${s[k][0]}-${s[k][1]}`)].join("; ")).join("\n");
-
-const cell = (text) => { const td = document.createElement("td"); td.textContent = text; return td; };
-const action = (text, fn) => {
-  const b = document.createElement("button");
+const node = (tag, text = "", cls = "") => {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+const cell = (...children) => { const td = node("td"); td.append(...children); return td; };
+const action = (text, fn, cls) => {
+  const b = node("button", text, cls);
   b.type = "button";
-  b.textContent = text;
   b.addEventListener("click", () => fn().catch((e) => say(e.message)));
   return b;
 };
 
+// ---------- abas ----------
+function showTab() {
+  const tabs = [...document.querySelectorAll("[data-tab]")];
+  const wanted = location.hash.slice(1);
+  const current = tabs.some((t) => t.dataset.tab === wanted) ? wanted : "resumo";
+  tabs.forEach((t) => { t.hidden = t.dataset.tab !== current; });
+  document.querySelectorAll("#tabs a").forEach((a) => {
+    if (a.hash === `#${current}`) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+}
+addEventListener("hashchange", () => { say(""); showTab(); });
+
+// ---------- carregamento ----------
 async function refresh() {
   $("#reset-box").hidden = !resetToken;
   $("#auth").hidden = !!token || !!resetToken;
   $("#app").hidden = $("#logout").hidden = !token || !!resetToken;
   if (!token || resetToken) return;
-  const [store, products] = await Promise.all([api("/store"), api("/products")]);
+  [store, products] = await Promise.all([api("/store"), api("/products")]);
   $("#who").textContent = store.name;
-  $("#credits").textContent = store.credits;
-  $("#snippet").value = store.snippet;
+  $("#account").textContent = store.email;
   $("#origins").elements.origins.value = store.allowed_origins.join("\n");
+  showOverview();
+  showProducts();
+  showSnippets();
   await showBilling();
-  $("#history").replaceChildren(...store.history.slice(0, 8).map((h) => {
-    const li = document.createElement("li");
-    li.textContent = `${new Date(h.at).toLocaleString("pt-BR")} — ${h.reason}: ${h.delta > 0 ? "+" : ""}${h.delta}`;
+  $("#history").replaceChildren(...store.history.map((h) =>
+    node("li", `${new Date(h.at).toLocaleString("pt-BR")} — ${h.reason}: ${h.delta > 0 ? "+" : ""}${h.delta}`)));
+  showTab();
+}
+
+function showOverview() {
+  const { days } = store.usage;
+  const sum = (list) => list.reduce((total, d) => total + d.count, 0);
+  $("#credits").textContent = store.credits.toLocaleString("pt-BR");
+  $("#used7").textContent = sum(days.slice(-7));
+  $("#used30").textContent = sum(days);
+  $("#total").textContent = products.length;
+
+  const perDay = sum(days.slice(-7)) / 7;
+  const left = perDay > 0 ? Math.floor(store.credits / perDay) : null;
+  // Com consumo recente vale a duração estimada; sem consumo, o saldo
+  $("#low").hidden = store.credits > 0 && (left !== null ? left > 7 : store.credits > LOW_CREDITS);
+  $("#low").textContent = store.credits === 0
+    ? "Sem créditos: o widget não aparece na sua loja."
+    : `Créditos acabando${left !== null ? `: no ritmo dos últimos 7 dias, duram cerca de ${left} dia(s)` : ""}.`;
+
+  const peak = Math.max(1, ...days.map((d) => d.count));
+  $("#chart").replaceChildren(...days.map((d) => {
+    const bar = node("div");
+    bar.style.height = `${Math.round((100 * d.count) / peak)}%`;
+    bar.title = `${d.date.split("-").reverse().join("/")}: ${d.count}`;
+    return bar;
+  }));
+
+  const checks = [
+    [products.length > 0, "Cadastrar um produto com a tabela de medidas", "#produtos"],
+    [store.allowed_origins.length > 0, "Autorizar o endereço da sua loja", "#instalar"],
+    [sum(days) > 0, "Instalar o código e receber a primeira foto", "#instalar"],
+  ];
+  $("#steps").hidden = checks.every(([done]) => done);
+  $("#checklist").replaceChildren(...checks.map(([done, text, href]) => {
+    const li = node("li", done ? "✓ " : "○ ");
+    const link = node("a", text);
+    link.href = href;
+    li.append(link);
     return li;
   }));
-  $("#products").replaceChildren(...products.map((p) => {
-    const tr = document.createElement("tr");
-    const buttons = cell("");
-    buttons.append(
-      action("Editar", async () => {
-        const f = $("#product");
-        editing = p.id;
-        for (const k of ["external_id", "name", "category", "fit", "sex"]) f.elements[k].value = p[k];
-        f.elements.sizes.value = formatSizes(p.sizes);
-        $("#form-title").textContent = `Editando ${p.name}`;
-        f.scrollIntoView();
-      }),
-      " ",
-      action("Excluir", async () => {
-        if (!confirm(`Excluir ${p.name}?`)) return;
-        await api(`/products/${p.id}`, { method: "DELETE" });
-        await refresh();
-      }),
+}
+
+// ---------- produtos ----------
+const thumbs = new Map();  // evita baixar a mesma foto a cada atualização
+
+function thumbnail(product) {
+  if (!product.has_image) return node("span", "—");
+  const img = node("img", "", "thumb");
+  img.alt = product.name;
+  if (!thumbs.has(product.id)) {
+    thumbs.set(product.id, api(`/products/${product.id}/image`, { blob: true }).then((b) => URL.createObjectURL(b)));
+  }
+  thumbs.get(product.id).then((url) => { img.src = url; }).catch(() => thumbs.delete(product.id));
+  return img;
+}
+
+function showProducts() {
+  const term = $("#search").value.trim().toLowerCase();
+  const list = products.filter((p) => `${p.name} ${p.external_id}`.toLowerCase().includes(term));
+  $("#empty").hidden = list.length > 0;
+  $("#products").replaceChildren(...list.map((p) => {
+    const tr = node("tr");
+    tr.append(
+      cell(thumbnail(p)),
+      cell(p.external_id),
+      cell(p.name),
+      cell(p.sizes.map((s) => s.label).join(", ")),
+      cell(
+        action("Editar", async () => openEditor(p), "ghost"), " ",
+        action("Duplicar", async () => openEditor({ ...p, id: null, external_id: "" }), "ghost"), " ",
+        action("Excluir", async () => {
+          if (!confirm(`Excluir ${p.name}?`)) return;
+          await api(`/products/${p.id}`, { method: "DELETE" });
+          thumbs.delete(p.id);
+          if (editing === p.id) closeEditor();
+          await refresh();
+        }, "ghost"),
+      ),
     );
-    tr.append(cell(p.external_id), cell(p.name + (p.has_image ? " (com foto)" : "")), cell(p.sizes.map((s) => s.label).join(", ")), buttons);
     return tr;
   }));
 }
 
+function sizeRow(size = {}) {
+  const tr = node("tr");
+  const input = (name, value, type = "number") => {
+    const i = node("input");
+    i.name = name;
+    i.type = type;
+    if (type === "number") { i.step = "0.5"; i.min = "20"; i.max = "250"; }
+    i.value = value ?? "";
+    i.setAttribute("aria-label", name);
+    return i;
+  };
+  const label = input("tamanho", size.label, "text");
+  label.required = true;
+  label.maxLength = 12;
+  tr.append(cell(label));
+  for (const key of MEASURES) {
+    tr.append(cell(input(`${NAMES[key]} mínimo`, size[key]?.[0]), " a ", input(`${NAMES[key]} máximo`, size[key]?.[1])));
+  }
+  tr.append(cell(action("Remover", async () => tr.remove(), "ghost")));
+  return tr;
+}
+
+function readSizes() {
+  return [...$("#sizes").rows].map((tr) => {
+    const [label, ...values] = [...tr.querySelectorAll("input")].map((i) => i.value.trim());
+    const size = { label };
+    MEASURES.forEach((key, n) => {
+      const [low, high] = [values[2 * n], values[2 * n + 1]];
+      if (!low && !high) return;
+      if (!low || !high) throw new Error(`Tamanho ${label}: preencha o mínimo e o máximo de ${NAMES[key]}.`);
+      size[key] = [Number(low), Number(high)];
+    });
+    return size;
+  });
+}
+
+function openEditor(product) {
+  const form = $("#product");
+  form.reset();
+  editing = product?.id ?? null;
+  if (product) for (const k of ["external_id", "name", "category", "fit", "sex"]) form.elements[k].value = product[k];
+  const sizes = product?.sizes ?? [{ label: "P" }, { label: "M" }, { label: "G" }];
+  $("#sizes").replaceChildren(...sizes.map(sizeRow));
+  $("#form-title").textContent = editing ? `Editando ${product.name}` : "Novo produto";
+  $("#editor").hidden = false;
+  $("#editor").scrollIntoView();
+}
+
+function closeEditor() {
+  editing = null;
+  $("#editor").hidden = true;
+}
+
+// ---------- planilha ----------
+const COLUMNS = ["codigo", "nome", "tipo", "modelagem", "publico", "tamanho", "busto", "cintura", "quadril"];
+const OPTIONS = {
+  category: { "de cima": "top", "parte de cima": "top", top: "top", "de baixo": "bottom", "parte de baixo": "bottom", bottom: "bottom", "peça única": "one-piece", "one-piece": "one-piece" },
+  fit: { "": "regular", regular: "regular", justa: "slim", slim: "slim", ampla: "loose", loose: "loose" },
+  sex: { "": "unisex", unissex: "unisex", unisex: "unisex", feminino: "female", female: "female", masculino: "male", male: "male" },
+};
+
+function parseCsv(text) {
+  const clean = text.replace(/^\uFEFF/, "");
+  const sep = clean.split("\n")[0].includes(";") ? ";" : ",";
+  const rows = [];
+  let row = [], value = "", quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const c = clean[i];
+    if (quoted) {
+      if (c === '"' && clean[i + 1] === '"') { value += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else value += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { row.push(value); value = ""; }
+    else if (c === "\n") { row.push(value); rows.push(row); row = []; value = ""; }
+    else if (c !== "\r") value += c;
+  }
+  if (value || row.length) rows.push([...row, value]);
+  return rows.filter((r) => r.some((v) => v.trim()));
+}
+
+function range(text, where) {
+  if (!text) return null;
+  const m = text.match(/^([\d.,]+)\s*(?:-|a)\s*([\d.,]+)$/);
+  if (!m) throw new Error(`${where}: use o formato 70-75 (recebi "${text}").`);
+  return [m[1], m[2]].map((n) => Number(n.replace(",", ".")));
+}
+
+function csvProducts(text) {
+  const [head, ...rows] = parseCsv(text);
+  const index = Object.fromEntries(head.map((h, i) => [h.trim().toLowerCase(), i]));
+  const missing = COLUMNS.filter((c) => !(c in index));
+  if (missing.length) throw new Error(`Faltam colunas: ${missing.join(", ")}.`);
+  const found = new Map();
+  rows.forEach((row, n) => {
+    const get = (name) => (row[index[name]] ?? "").trim();
+    const where = `Linha ${n + 2}`;
+    const code = get("codigo");
+    if (!code) throw new Error(`${where}: falta o código.`);
+    if (!found.has(code)) {
+      const pick = (field, column) => {
+        const value = OPTIONS[field][get(column).toLowerCase()];
+        if (!value) throw new Error(`${where}: não entendi ${column} "${get(column)}".`);
+        return value;
+      };
+      found.set(code, {
+        external_id: code, name: get("nome"), category: pick("category", "tipo"),
+        fit: pick("fit", "modelagem"), sex: pick("sex", "publico"), sizes: [],
+      });
+    }
+    const size = { label: get("tamanho") };
+    for (const key of MEASURES) {
+      const value = range(get(NAMES[key]), where);
+      if (value) size[key] = value;
+    }
+    found.get(code).sizes.push(size);
+  });
+  return [...found.values()];
+}
+
+const csvValue = (v) => (/[;"\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+
+function download(name, rows) {
+  const text = "\uFEFF" + [COLUMNS, ...rows].map((r) => r.map((v) => csvValue(String(v))).join(";")).join("\r\n");
+  const link = node("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function importCsv(file) {
+  const log = $("#import-log");
+  log.replaceChildren(node("li", "Lendo o arquivo…"));
+  const list = csvProducts(await file.text());  // erro de formato: nada é enviado
+  const existing = new Map(products.map((p) => [p.external_id, p.id]));
+  let saved = 0;
+  const errors = [];
+  for (const product of list) {
+    log.replaceChildren(node("li", `Enviando ${saved + errors.length + 1} de ${list.length}…`));
+    const id = existing.get(product.external_id);
+    try {
+      await api(id ? `/products/${id}` : "/products", { method: id ? "PUT" : "POST", json: product });
+      saved++;
+    } catch (error) {
+      errors.push(`${product.external_id}: ${error.message}`);
+    }
+  }
+  log.replaceChildren(node("li", `${saved} de ${list.length} produto(s) salvos.`), ...errors.map((e) => node("li", e)));
+  await refresh();
+}
+
+// ---------- instalação ----------
+const attr = (v) => v.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+function showSnippets() {
+  const select = $("#snippet-product");
+  const chosen = select.value;
+  select.replaceChildren(new Option("Todos (loja inteira)", ""),
+    ...products.map((p) => new Option(`${p.name} (${p.external_id})`, p.external_id)));
+  select.value = products.some((p) => p.external_id === chosen) ? chosen : "";
+  writeSnippets();
+}
+
+function writeSnippets() {
+  const code = $("#snippet-product").value;
+  const base = store.snippet.replace(" defer></script>", "");
+  const product = code ? ` data-product-id="${attr(code)}"` : "";
+  $("#snippet").value = `${base}${product} defer></script>`;
+  $("#snippet-inline").value = `<div id="virfi"></div>\n${base}${product} data-target="#virfi" defer></script>`;
+  const query = new URLSearchParams({ key: store.public_key, product: code });
+  $("#try").href = `/demo?${query}`;
+  $("#try-inline").href = `/demo?${query}&inline=1`;
+}
+
+// ---------- créditos ----------
 const STATUS = { pending: "aguardando pagamento", paid: "paga", cancelled: "cancelada", refunded: "devolvida" };
 const money = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -105,13 +350,11 @@ async function showBilling() {
   $("#instructions").textContent = billing.online ? ""
     : billing.instructions || "Depois de criar o pedido, combine o pagamento com a Virfi.";
   $("#orders").replaceChildren(...billing.orders.map((o) => {
-    const li = document.createElement("li");
-    li.textContent = `${new Date(o.created_at).toLocaleDateString("pt-BR")} — ${o.credits} créditos, ${money(o.price)}: ${STATUS[o.status]} `;
+    const li = node("li", `${new Date(o.created_at).toLocaleDateString("pt-BR")} — ${o.credits} créditos, ${money(o.price)}: ${STATUS[o.status]} `);
     if (o.status !== "pending") return li;
     if (o.checkout_url) {
-      const pay = document.createElement("a");
+      const pay = node("a", "Pagar");
       pay.href = o.checkout_url;
-      pay.textContent = "Pagar";
       li.append(pay, " ", action("Verificar pagamento", async () => {
         await api(`/orders/${o.id}/check`, { method: "POST" });
         await refresh();
@@ -125,27 +368,37 @@ async function showBilling() {
   }));
 }
 
+// ---------- sessão e formulários ----------
 function logout() {
   token = null;
   sessionStorage.removeItem("token");
+  thumbs.clear();
+  closeEditor();
   $("#who").textContent = "";
   refresh();
+}
+
+function keep(newToken) {
+  token = newToken;
+  sessionStorage.setItem("token", token);
 }
 
 function onSubmit(id, handler) {
   $(id).addEventListener("submit", async (event) => {
     event.preventDefault();
     say("");
-    try { await handler(event.target); await refresh(); }
-    catch (error) { say(error.message); }
+    try {
+      const done = await handler(event.target);
+      await refresh();
+      if (done) say(done, true);
+    } catch (error) { say(error.message); }
   });
 }
 
 for (const id of ["#login", "#register"]) {
   onSubmit(id, async (form) => {
     const data = Object.fromEntries(new FormData(form));
-    token = (await api(`/auth/${form.id}`, { method: "POST", json: data })).token;
-    sessionStorage.setItem("token", token);
+    keep((await api(`/auth/${form.id}`, { method: "POST", json: data })).token);
     form.reset();
   });
 }
@@ -153,30 +406,75 @@ $("#show-forgot").addEventListener("click", () => { $("#forgot").hidden = false;
 onSubmit("#forgot", async (form) => {
   const res = await api("/auth/forgot", { method: "POST", json: Object.fromEntries(new FormData(form)) });
   form.hidden = true;
-  say(res.email ? "Se houver uma conta com esse e-mail, o link chegará em instantes."
-    : "O envio de e-mail não está configurado. Peça o link à Virfi.");
+  return res.email ? "Se houver uma conta com esse e-mail, o link chegará em instantes."
+    : "O envio de e-mail não está configurado. Peça o link à Virfi.";
 });
 onSubmit("#reset", async (form) => {
   const { password } = Object.fromEntries(new FormData(form));
-  token = (await api("/auth/reset", { method: "POST", json: { token: resetToken, password } })).token;
-  sessionStorage.setItem("token", token);
+  keep((await api("/auth/reset", { method: "POST", json: { token: resetToken, password } })).token);
   resetToken = "";
   form.reset();
 });
-onSubmit("#origins", (form) =>
-  api("/store", { method: "PUT", json: { allowed_origins: form.elements.origins.value.split("\n") } }));
+onSubmit("#password", async (form) => {
+  keep((await api("/store/password", { method: "POST", json: Object.fromEntries(new FormData(form)) })).token);
+  form.reset();
+  return "Senha trocada.";
+});
+onSubmit("#origins", async (form) => {
+  await api("/store", { method: "PUT", json: { allowed_origins: form.elements.origins.value.split("\n") } });
+  return "Sites salvos.";
+});
 onSubmit("#product", async (form) => {
-  const { sizes, image, ...data } = Object.fromEntries(new FormData(form));
+  const { external_id, name, category, fit, sex } = Object.fromEntries(new FormData(form));
+  const image = form.elements.image.files[0];
   const saved = await api(editing ? `/products/${editing}` : "/products",
-    { method: editing ? "PUT" : "POST", json: { ...data, sizes: parseSizes(sizes) } });
-  editing = saved.id;
-  if (image.size) {
+    { method: editing ? "PUT" : "POST", json: { external_id, name, category, fit, sex, sizes: readSizes() } });
+  editing = saved.id;  // se a foto falhar, salvar de novo não duplica o produto
+  if (image) {
     const body = new FormData();
     body.append("image", image);
     await api(`/products/${saved.id}/image`, { method: "PUT", body });
+    thumbs.delete(saved.id);
   }
-  form.reset();
+  closeEditor();
+  return "Produto salvo.";
 });
-$("#product").addEventListener("reset", () => { editing = null; $("#form-title").textContent = "Novo produto"; });
+
+$("#new-product").addEventListener("click", () => openEditor(null));
+$("#cancel").addEventListener("click", closeEditor);
+$("#add-size").addEventListener("click", () => $("#sizes").append(sizeRow()));
+$("#search").addEventListener("input", showProducts);
+$("#snippet-product").addEventListener("change", writeSnippets);
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  const field = $(b.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(field.value);
+    b.textContent = "Copiado";
+  } catch {
+    field.select();  // sem https o navegador não libera a área de transferência
+    b.textContent = "Selecionado: use Ctrl+C";
+  }
+  setTimeout(() => { b.textContent = "Copiar"; }, 2000);
+}));
+$("#template").addEventListener("click", () => download("modelo-produtos.csv", [
+  ["BLUSA-01", "Blusa canelada", "parte de cima", "regular", "feminino", "P", "82-88", "64-70", ""],
+  ["BLUSA-01", "Blusa canelada", "parte de cima", "regular", "feminino", "M", "88-94", "70-76", ""],
+]));
+$("#export").addEventListener("click", () => {
+  const words = { top: "parte de cima", bottom: "parte de baixo", "one-piece": "peça única", slim: "justa", regular: "regular",
+    loose: "ampla", female: "feminino", male: "masculino", unisex: "unissex" };
+  download("produtos.csv", products.flatMap((p) => p.sizes.map((s) => [
+    p.external_id, p.name, words[p.category], words[p.fit], words[p.sex], s.label,
+    ...MEASURES.map((k) => (s[k] ? `${s[k][0]}-${s[k][1]}` : "")),
+  ])));
+});
+$("#import").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  say("");
+  try { await importCsv(file); }
+  catch (error) { $("#import-log").replaceChildren(); say(error.message); }
+  event.target.value = "";
+});
 $("#logout").addEventListener("click", logout);
 refresh().catch((e) => say(e.message));
