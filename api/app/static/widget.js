@@ -29,7 +29,7 @@
 
   const VIEWS = {
     front: { title: "Foto de frente", tip: "De frente para a câmera, pés na largura do quadril e braços um pouco afastados do corpo." },
-    side: { title: "Foto de lado", tip: "Vire de lado (90°), pés juntos, braços soltos ao longo do corpo, olhando para a frente." },
+    side: { title: "Foto de lado", tip: "Vire de lado (90°), deixando só um ombro à mostra, pés juntos, braços soltos ao longo do corpo, olhando para a frente." },
   };
   // Contornos do guia da câmera (viewBox 100 x 200)
   const GUIDES = {
@@ -134,7 +134,7 @@
     return node;
   };
 
-  const person = { height_cm: "", sex: "", weight_kg: "" };
+  const person = { height_cm: "", sex: "", weight_kg: "", top_fit: "", bottom_fit: "" };
   const photos = { front: null, side: null };
   let tryon = false, jobId = null, stream = null, facing = "user", timer = null, urls = [];
 
@@ -180,6 +180,13 @@
         <label>Modelagem do corpo
           <select name="sex" required><option value="">Selecione</option><option value="female">Feminina</option><option value="male">Masculina</option></select>
         </label>
+        <label>Roupa de cima nas fotos
+          <select name="top_fit" required><option value="">Selecione</option><option value="justa">Justa ou sem camisa</option><option value="normal">Normal</option><option value="larga">Larga</option></select>
+        </label>
+        <label>Roupa de baixo nas fotos
+          <select name="bottom_fit" required><option value="">Selecione</option><option value="justa">Justa</option><option value="normal">Normal</option><option value="larga">Larga</option></select>
+        </label>
+        <p class="muted">Roupa justa dá o resultado mais preciso.</p>
         <button class="btn" type="submit">Continuar</button>
       </form>`).querySelector("form");
     for (const name of Object.keys(person)) form.elements[name].value = person[name];
@@ -211,7 +218,7 @@
       message && el("p", message, "error"),
       html(figure(view), "example"),
       el("p", VIEWS[view].tip),
-      el("p", "Use roupa justa e um fundo liso. Câmera na altura da cintura, a cerca de 3 metros, com o corpo inteiro aparecendo.", "muted"),
+      el("p", "Use um fundo liso. Câmera na altura da cintura, a cerca de 3 metros, com o corpo inteiro aparecendo.", "muted"),
       navigator.mediaDevices?.getUserMedia && button("Tirar foto agora", () => openCamera(view)),
       button("Enviar foto do aparelho", () => input.click(), "btn ghost"),
       input,

@@ -81,6 +81,11 @@ escolhe entre tirar na hora, com contorno do corpo e contagem regressiva, ou
 enviar do aparelho. A câmera exige https (ou `localhost`); se a loja restringir a
 câmera pelo cabeçalho `Permissions-Policy`, resta o envio de arquivo.
 
+A pessoa também informa o caimento da roupa nas fotos, em cima e embaixo: justa,
+normal ou larga (na API, `top_fit` e `bottom_fit`). A folga descontada em roupa
+normal ou larga é um valor arbitrado, ainda sem calibração com fita métrica.
+A foto de lado precisa ser um perfil: em três quartos ela é recusada.
+
 No painel: consumo dos últimos 30 dias, produtos com editor da tabela de medidas,
 importação e exportação em CSV, código por produto, créditos e troca de senha.
 A cor dos botões do widget é escolhida na instalação (`data-color="#aa3355"`).

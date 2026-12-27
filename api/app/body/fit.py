@@ -29,6 +29,16 @@ BETWEEN = {
 }
 
 
+# Caimento informado pela pessoa. A roupa alarga a silhueta: a largura lida é descontada
+# (folga) e, se a peça é larga, a foto pesa menos e a fórmula de altura e peso pesa mais.
+# Valores arbitrados, ainda não calibrados com fita métrica.
+EASE = {"justa": 0.0, "normal": 0.03, "larga": 0.07}
+TRUST = {"justa": 1.0, "normal": 1.0, "larga": 0.5}
+FORMULA_SHARE = {"justa": prior.WEIGHT, "normal": prior.WEIGHT, "larga": 0.7}
+# Níveis e medidas cobertos pela peça de baixo; os demais, pela de cima
+BOTTOM = ("crotch_hips", "hips", "hips_waist_1", "thigh")
+
+
 def _project(points, axis, stature_m):
     """Câmera pinhole na meia altura. Vista 0 = frente, 1 = lado."""
     horizontal = points[:, axis]
@@ -78,8 +88,17 @@ def _residuals(body, v, levels, stature_m, observed):
             yield view, name, _mesh_width(body, v, levels[name], axis, stature_m), value
 
 
-def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, weight_kg: float | None = None) -> dict:
+def fit(
+    sex: str,
+    stature_m: float,
+    front: tuple,
+    side: tuple | None = None,
+    weight_kg: float | None = None,
+    top_fit: str = "justa",
+    bottom_fit: str = "justa",
+) -> dict:
     """front e side são (máscara booleana, coluna do centro do tronco)."""
+    clothing = lambda name: bottom_fit if name in BOTTOM else top_fit
     body = get_body(sex)
     keys = list(body.defaults())
     x = torch.tensor([body.defaults()[k] for k in keys], dtype=torch.float32, requires_grad=True)
@@ -99,10 +118,14 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
             observed = {"front": _observe(body, v, levels, stature_m, "front", front)}
             if side is not None:
                 observed["side"] = _observe(body, v, levels, stature_m, "side", side)
+            observed = {
+                view: {n: w / (1 + EASE[clothing(n)]) for n, w in widths.items()}
+                for view, widths in observed.items()
+            }
 
         loss = (penalty * (x - start) ** 2).sum()
         for view, name, got, value in _residuals(body, v, levels, stature_m, observed):
-            loss = loss + huber(got / value, torch.ones_like(got), beta=0.05)
+            loss = loss + TRUST[clothing(name)] * huber(got / value, torch.ones_like(got), beta=0.05)
             used.add((view, name))
         mass = body.anthro.mass(v[None].float())[0]
         target, strength = (weight_kg, 2.0) if weight_kg else (TYPICAL_BMI * stature_m**2, 0.15)
@@ -115,7 +138,8 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
             x.clamp_(lo, hi)
 
     params = dict(zip(keys, x.detach().tolist()))
-    measures = prior.blend(body.measurements(params, stature_m), sex, stature_m, weight_kg)
+    share = {name: FORMULA_SHARE[clothing(name)] for name in prior.COEFFICIENTS[sex]}
+    measures = prior.blend(body.measurements(params, stature_m), sex, stature_m, weight_kg, share)
     measures = _calibrate(measures, sex)
 
     # Resíduo: quanto as larguras da malha ainda diferem das observadas
@@ -133,7 +157,10 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
         warnings.append("Só a foto de frente: a profundidade do corpo foi estimada. Envie também a de lado.")
     if residual > 0.08:
         warnings.append("O corpo não se ajustou bem à silhueta. Vale tirar a foto novamente.")
-    confidence = "baixa" if residual > 0.08 or read < 3 else ("média" if side is None else "boa")
+    loose = "larga" in (top_fit, bottom_fit)
+    if loose:
+        warnings.append("Roupa larga reduz a precisão. Para um resultado melhor, refaça com roupa justa.")
+    confidence = "baixa" if residual > 0.08 or read < 3 else ("média" if side is None or loose else "boa")
 
     return {
         "measurements": {

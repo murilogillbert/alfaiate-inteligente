@@ -13,7 +13,15 @@ def measure(inputs: dict) -> dict:
     photos = inputs["photos"]
     front = analyze(config.UPLOADS / photos["front"], "front")
     side = analyze(config.UPLOADS / photos["side"], "side") if "side" in photos else None
-    return fit(inputs["sex"], inputs["height_cm"] / 100, front, side, inputs.get("weight_kg"))
+    return fit(
+        inputs["sex"],
+        inputs["height_cm"] / 100,
+        front,
+        side,
+        inputs.get("weight_kg"),
+        inputs.get("top_fit", "justa"),
+        inputs.get("bottom_fit", "justa"),
+    )
 
 
 if __name__ == "__main__":

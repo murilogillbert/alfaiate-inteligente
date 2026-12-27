@@ -22,12 +22,18 @@ COEFFICIENTS = {
 WEIGHT = 0.5
 
 
-def blend(measures: dict, sex: str, stature_m: float, weight_kg: float | None) -> dict:
-    """measures em metros. Sem peso, devolve a leitura da foto como está."""
+def blend(
+    measures: dict, sex: str, stature_m: float, weight_kg: float | None, share: dict | None = None
+) -> dict:
+    """measures em metros. Sem peso, devolve a leitura da foto como está.
+
+    share: medida -> quanto vem da fórmula (padrão: WEIGHT).
+    """
     if not weight_kg:
         return measures
     out = dict(measures)
     for name, (a, b, c) in COEFFICIENTS[sex].items():
         formula_m = (a + b * stature_m * 100 + c * weight_kg) / 100
-        out[name] = (1 - WEIGHT) * measures[name] + WEIGHT * formula_m
+        part = (share or {}).get(name, WEIGHT)
+        out[name] = (1 - part) * measures[name] + part * formula_m
     return out

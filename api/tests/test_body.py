@@ -36,3 +36,15 @@ def test_medidas_plausiveis_para_adulto(sex):
     assert 0.65 < m["inseam"] < 0.90
     assert 0.28 < m["shoulder_width"] < 0.45
     assert 0.45 < m["arm_length"] < 0.70
+
+
+def test_roupa_larga_desconta_folga_e_avisa():
+    sex, stature, change = CASES[1]
+    truth = {**get_body(sex).defaults(), **change}
+    front, side = render(sex, truth, stature, "front"), render(sex, truth, stature, "side")
+    tight = fit(sex, stature, front, side)
+    loose = fit(sex, stature, front, side, top_fit="larga", bottom_fit="larga")
+    for name in ("chest", "waist", "hips"):
+        assert loose["measurements"][name]["value"] < tight["measurements"][name]["value"], name
+    assert loose["confidence"] != "boa"
+    assert any("larga" in w for w in loose["warnings"])

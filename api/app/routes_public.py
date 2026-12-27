@@ -12,6 +12,7 @@ from .sizing import recommend
 from .uploads import save_image
 
 router = APIRouter(prefix="/api/public")
+ClothingFit = Literal["justa", "normal", "larga"]
 job_limit = security.RateLimiter(limit=8, seconds=60)
 
 
@@ -87,6 +88,8 @@ def create_measurement(
     height_cm: float = Form(..., ge=120, le=220),
     sex: Literal["female", "male"] = Form(...),
     weight_kg: float | None = Form(None, ge=30, le=250),
+    top_fit: ClothingFit = Form("justa"),
+    bottom_fit: ClothingFit = Form("justa"),
     product_id: str = Form("", max_length=120),
     consent: bool = Form(False),
     store: Store = Depends(widget_store),
@@ -100,6 +103,8 @@ def create_measurement(
         "height_cm": height_cm,
         "sex": sex,
         "weight_kg": weight_kg,
+        "top_fit": top_fit,
+        "bottom_fit": bottom_fit,
         "product_id": product_id,
     }
     try:
