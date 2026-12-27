@@ -18,6 +18,15 @@ PRIOR = {"muscle": 0.15, "proportions": 0.08, "weight": 0.01, "height": 0.01}
 LOCAL_PRIOR = 0.004
 # Sem peso informado, puxa de leve para um IMC típico
 TYPICAL_BMI = 22.5
+# Níveis intermediários do tronco, para comparar o contorno em mais pontos além dos quatro
+# das medidas: nome -> (de, para, fração do caminho)
+BETWEEN = {
+    "crotch_hips": ("crotch", "hips", 0.5),
+    "hips_waist_1": ("hips", "waist", 0.33),
+    "hips_waist_2": ("hips", "waist", 0.66),
+    "waist_under_bust": ("waist", "under_bust", 0.5),
+    "under_bust_chest": ("under_bust", "chest", 0.5),
+}
 
 
 def _project(points, axis, stature_m):
@@ -48,11 +57,17 @@ def _mesh_row(body, v, z, axis, stature_m):
     return float((h.mean() - bottom) / (top - bottom))
 
 
+def _levels(body, v, joints):
+    levels = body.levels(v, joints)
+    between = {n: levels[a] + t * (levels[b] - levels[a]) for n, (a, b, t) in BETWEEN.items()}
+    return {**levels, **between}
+
+
 def _observe(body, v, levels, stature_m, view, photo):
     axis = 0 if view == "front" else 1
-    rel = {n: _mesh_row(body, v.detach(), levels[n], axis, stature_m) for n in FIT_LEVELS}
-    # De frente, tórax e sob-busto podem incluir os braços; de lado, o braço fica dentro do contorno
-    need_gap = ("chest", "under_bust") if view == "front" else ()
+    rel = {n: _mesh_row(body, v.detach(), levels[n], axis, stature_m) for n in (*FIT_LEVELS, *BETWEEN)}
+    # De frente, os níveis perto da axila podem incluir os braços; de lado, o braço fica dentro do contorno
+    need_gap = ("chest", "under_bust", "under_bust_chest") if view == "front" else ()
     return silhouette.widths(photo[0], photo[1], rel, need_gap)
 
 
@@ -80,7 +95,7 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
         params = {k: x[i] for i, k in enumerate(keys)}
         v, joints = body.mesh(params, stature_m)
         if step % RELEVEL_EVERY == 0:
-            levels = body.levels(v, joints)
+            levels = _levels(body, v, joints)
             observed = {"front": _observe(body, v, levels, stature_m, "front", front)}
             if side is not None:
                 observed["side"] = _observe(body, v, levels, stature_m, "side", side)
@@ -106,18 +121,19 @@ def fit(sex: str, stature_m: float, front: tuple, side: tuple | None = None, wei
     # Resíduo: quanto as larguras da malha ainda diferem das observadas
     with torch.no_grad():
         v, joints = body.mesh(params, stature_m)
-    levels = body.levels(v, joints)
+    levels = _levels(body, v, joints)
     errors = [abs(float(got) / value - 1) for _, _, got, value in _residuals(body, v, levels, stature_m, observed)]
     residual = sum(errors) / len(errors) if errors else 1.0
 
     warnings = []
-    if len(used) < (6 if side is not None else 3):
+    read = sum(name in FIT_LEVELS for _, name in used)
+    if read < (6 if side is not None else 3):
         warnings.append("Parte do contorno não pôde ser lida. Use roupa justa e braços afastados do corpo.")
     if side is None:
         warnings.append("Só a foto de frente: a profundidade do corpo foi estimada. Envie também a de lado.")
     if residual > 0.08:
         warnings.append("O corpo não se ajustou bem à silhueta. Vale tirar a foto novamente.")
-    confidence = "baixa" if residual > 0.08 or len(used) < 3 else ("média" if side is None else "boa")
+    confidence = "baixa" if residual > 0.08 or read < 3 else ("média" if side is None else "boa")
 
     return {
         "measurements": {

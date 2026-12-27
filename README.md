@@ -126,8 +126,8 @@ medidas de referência tiradas de escaneamento 3D):
 
 | Entrada | Tórax | Cintura | Quadril | Coxa |
 |---|---|---|---|---|
-| Só a foto de frente e a altura | 10,9 cm | 8,4 cm | 8,3 cm | 5,8 cm |
-| Frente, lado, altura e peso | 4,0 cm | 3,6 cm | 2,6 cm | 6,8 cm |
+| Só a foto de frente e a altura | 10,9 cm | 7,7 cm | 7,8 cm | 6,2 cm |
+| Frente, lado, altura e peso | 4,0 cm | 3,4 cm | 2,7 cm | 5,8 cm |
 
 Por isso o widget pede peso e foto de lado. Com o peso informado, metade de
 tórax, cintura, quadril e coxa vem de uma fórmula de altura e peso
@@ -137,7 +137,7 @@ pesquisa do Exército dos EUA. População militar pode representar mal o seu
 público.
 
 O que esse teste **não** cobre: a detecção da pessoa na foto, roupa, lente e
-distância da câmera (assumida em 3 m). A coxa erra para mais em cerca de 7 cm,
+distância da câmera (assumida em 3 m). A coxa erra para mais em cerca de 6 cm,
 talvez por ser medida em altura diferente na referência. A BodyM é não
 comercial: serve só para avaliar, não para calibrar o produto, e não está no
 repositório.
