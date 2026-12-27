@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 
-from . import prior, silhouette
+from . import prior, rede, silhouette
 from .model import FIT_LEVELS, LOCAL_CHANGES, get_body
 
 ITERATIONS = 90
@@ -140,6 +140,7 @@ def fit(
     params = dict(zip(keys, x.detach().tolist()))
     share = {name: FORMULA_SHARE[clothing(name)] for name in prior.COEFFICIENTS[sex]}
     measures = prior.blend(body.measurements(params, stature_m), sex, stature_m, weight_kg, share)
+    measures = rede.apply(measures, sex, stature_m, weight_kg, front, side, top_fit, bottom_fit)
     measures = _calibrate(measures, sex)
 
     # Resíduo: quanto as larguras da malha ainda diferem das observadas

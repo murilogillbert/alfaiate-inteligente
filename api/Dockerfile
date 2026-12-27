@@ -17,4 +17,5 @@ COPY app/body/__init__.py app/body/model.py ./app/body/
 USER virfi
 RUN python -c "from app.body.model import get_body; get_body('female'); get_body('male')"
 COPY app ./app
+COPY pesos ./pesos
 COPY tests ./tests

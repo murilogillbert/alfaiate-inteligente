@@ -143,9 +143,8 @@ público.
 
 O que esse teste **não** cobre: a detecção da pessoa na foto, roupa, lente e
 distância da câmera (assumida em 3 m). A coxa erra para mais em cerca de 6 cm,
-talvez por ser medida em altura diferente na referência. A BodyM é não
-comercial: serve só para avaliar, não para calibrar o produto, e não está no
-repositório.
+talvez por ser medida em altura diferente na referência. A BodyM não está
+no repositório.
 
 Os testes automáticos conferem a geometria com corpos renderizados (menos de
 4 cm em tórax, cintura e quadril). Antes de vender, meça voluntários com fita
