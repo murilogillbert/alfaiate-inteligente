@@ -26,4 +26,6 @@ def admin(x_admin_token: str = Header(default="")) -> None:
 
 
 def client_ip(request: Request) -> str:
+    if config.CLIENT_IP_HEADER and (value := request.headers.get(config.CLIENT_IP_HEADER)):
+        return value.split(",")[0].strip()
     return request.client.host if request.client else "?"

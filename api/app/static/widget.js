@@ -15,12 +15,20 @@
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   const onColor = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
   const origin = new URL(script.src).origin;
-  const api = origin + "/api/public";
+  // Preenchido pelo servidor quando as fotos são processadas em outro endereço
+  const server = "__PROCESSAMENTO__";
+  const api = (server.startsWith("http") ? server : origin) + "/api/public";
   if (!key) return;
 
+  const OFFLINE = "A medição está indisponível no momento. Tente novamente mais tarde.";
+
   const call = async (path, options = {}) => {
-    const res = await fetch(api + path, { ...options, headers: { "X-Store-Key": key } });
+    // Servidor desligado ou inalcançável: o navegador nem devolve uma resposta
+    const res = await fetch(api + path, { ...options, headers: { "X-Store-Key": key } }).catch(() => {
+      throw Object.assign(new Error(OFFLINE), { offline: true });
+    });
     if (!res.ok) {
+      if (res.status >= 500) throw Object.assign(new Error(OFFLINE), { offline: true });
       const body = await res.json().catch(() => ({}));
       throw new Error(typeof body.detail === "string" ? body.detail : "Confira os dados e tente novamente.");
     }
@@ -479,21 +487,31 @@
   root.addEventListener("pointerdown", () => { opened = true; });
   window.addEventListener("pagehide", closeCamera);
 
-  call(`/config?product_id=${encodeURIComponent(productId)}`)
-    .then((res) => res.json())
-    .then((config) => {
-      if (!config.available) return; // sem créditos: não mostra nada
-      tryon = config.tryon;
-      if (config.product && config.product.sex !== "unisex") person.sex = config.product.sex;
-      const place = target ? document.querySelector(target) : document.body;
-      if (!place) return console.warn("Virfi: não encontrei o elemento", target);
-      if (target) {
-        fab.hidden = true;
-        panel.hidden = false;
-        panel.setAttribute("role", "region");
-      }
-      dataStep();
-      place.append(host);
-    })
-    .catch((error) => console.warn("Virfi:", error.message));
+  const mount = (firstScreen) => {
+    const place = target ? document.querySelector(target) : document.body;
+    if (!place) return console.warn("Virfi: não encontrei o elemento", target);
+    if (target) {
+      fab.hidden = true;
+      panel.hidden = false;
+      panel.setAttribute("role", "region");
+    }
+    firstScreen();
+    place.append(host);
+  };
+  const load = () =>
+    call(`/config?product_id=${encodeURIComponent(productId)}`)
+      .then((res) => res.json())
+      .then((config) => {
+        if (!config.available) return host.remove(); // sem créditos: não mostra nada
+        tryon = config.tryon;
+        if (config.product && config.product.sex !== "unisex") person.sex = config.product.sex;
+        mount(dataStep);
+      });
+  // Chave ou site não autorizado continuam sem mostrar nada; servidor fora do ar avisa o cliente
+  load().catch((error) => {
+    console.warn("Virfi:", error.message);
+    if (!error.offline) return;
+    mount(() => screen(0, el("h2", "Indisponível no momento"), el("p", OFFLINE, "warn"),
+      button("Tentar de novo", () => load().catch(() => {}))));
+  });
 })();

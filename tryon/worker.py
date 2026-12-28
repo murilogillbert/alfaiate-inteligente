@@ -7,7 +7,7 @@ import torch
 from huggingface_hub import hf_hub_download
 from PIL import Image
 
-from app import config, queue
+from app import config, queue, storage
 from fashn_vton import TryOnPipeline
 
 WEIGHTS = Path(os.getenv("FASHN_WEIGHTS", "/models/fashn"))
@@ -31,7 +31,7 @@ def download_weights() -> None:
 def make_handler(pipeline):
     def handle(inputs: dict) -> dict:
         with Image.open(config.UPLOADS / inputs["photos"]["front"]) as person, Image.open(
-            config.PRODUCTS / inputs["garment"]
+            storage.path(inputs["garment"])
         ) as garment:
             output = pipeline(
                 person_image=person.convert("RGB"),

@@ -4,10 +4,14 @@ import os
 import secrets
 import time
 from collections import defaultdict, deque
+from datetime import timedelta
 
 from itsdangerous import BadData, URLSafeTimedSerializer
+from sqlalchemy import delete, func, select
 
 from . import config
+from .db import Session
+from .models import Hit, now
 
 TOKEN_MAX_AGE = 12 * 3600
 
@@ -55,7 +59,7 @@ def new_public_key() -> str:
 
 
 class RateLimiter:
-    """Janela deslizante em memória (suficiente para uma instância da API)."""
+    """Janela deslizante em memória (suficiente para o processamento, que é uma instância só)."""
 
     def __init__(self, limit: int, seconds: int):
         self.limit, self.seconds = limit, seconds
@@ -70,3 +74,21 @@ class RateLimiter:
             return False
         queue.append(now)
         return True
+
+
+class SharedRateLimiter:
+    """A mesma janela, guardada no banco: na Vercel cada requisição pode cair em outra instância."""
+
+    def __init__(self, scope: str, limit: int, seconds: int):
+        self.scope, self.limit, self.seconds = scope, limit, seconds
+
+    def allow(self, key: str) -> bool:
+        key = f"{self.scope}:{key}"[:80]
+        start = now() - timedelta(seconds=self.seconds)
+        with Session() as session:
+            session.execute(delete(Hit).where(Hit.at < now() - timedelta(hours=1)))
+            used = session.scalar(select(func.count()).select_from(Hit).where(Hit.key == key, Hit.at >= start))
+            if used < self.limit:
+                session.add(Hit(key=key))
+            session.commit()
+        return used < self.limit

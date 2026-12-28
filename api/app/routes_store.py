@@ -1,19 +1,20 @@
 """Painel do lojista e administração."""
 from datetime import timedelta
+from io import BytesIO
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from . import config, credits, mail, security
+from . import config, credits, mail, security, storage
 from .deps import admin, client_ip, current_store, db
 from .models import CreditEntry, Product, Store, new_id, now
 from .schemas import ChangePassword, Credits, Forgot, Login, ProductIn, Register, Reset, Settings
 from .uploads import save_image
 
 router = APIRouter(prefix="/api")
-auth_limit = security.RateLimiter(limit=10, seconds=60)
+auth_limit = security.SharedRateLimiter("auth", limit=10, seconds=60)
 
 
 def _limit(request: Request):
@@ -195,10 +196,11 @@ def update_product(product_id: int, data: ProductIn, store: Store = Depends(curr
 @router.delete("/products/{product_id}", status_code=204)
 def delete_product(product_id: int, store: Store = Depends(current_store), session=Depends(db)):
     product = _own_product(session, store, product_id)
-    if product.image:
-        (config.PRODUCTS / product.image).unlink(missing_ok=True)
+    image = product.image
     session.delete(product)
     session.commit()
+    if image:
+        storage.delete(image)
 
 
 @router.put("/products/{product_id}/image")
@@ -211,11 +213,13 @@ def product_image(
     """Foto da peça estendida (flat-lay), usada pela prova virtual."""
     product = _own_product(session, store, product_id)
     name = f"{new_id()}.jpg"
-    save_image(image, config.PRODUCTS / name)
-    if product.image:
-        (config.PRODUCTS / product.image).unlink(missing_ok=True)
-    product.image = name
+    data = BytesIO()
+    save_image(image, data)
+    storage.save(name, data.getvalue())
+    previous, product.image = product.image, name
     session.commit()
+    if previous:
+        storage.delete(previous)
     return _product_out(product)
 
 
@@ -224,7 +228,7 @@ def get_product_image(product_id: int, store: Store = Depends(current_store), se
     product = _own_product(session, store, product_id)
     if not product.image:
         raise HTTPException(404, "Produto sem imagem.")
-    return FileResponse(config.PRODUCTS / product.image, media_type="image/jpeg")
+    return FileResponse(storage.path(product.image), media_type="image/jpeg")
 
 
 @router.get("/admin/stores", dependencies=[Depends(admin)])

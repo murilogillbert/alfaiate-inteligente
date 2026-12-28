@@ -66,6 +66,15 @@ class CreditEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Hit(Base):
+    """Tentativa contada pelo limite de envios da gestão."""
+
+    __tablename__ = "rate_hits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
 class Order(Base):
     """Compra de um pacote de créditos."""
 

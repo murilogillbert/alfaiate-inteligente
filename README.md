@@ -180,6 +180,11 @@ O pacote `fashn-human-parser` (licença NVIDIA, não comercial) **não é instal
 flat-lay com `segmentation_free=True`. A origem dos dados de treino do FASHN não é
 informada: inclua isso na revisão jurídica.
 
+## Publicar na Vercel e no Supabase
+
+Gestão na Vercel, dados no Supabase e processamento na sua máquina ou num servidor:
+[passo a passo](docs/PUBLICAR_VERCEL_SUPABASE.md).
+
 ## Servidor
 
 Requisitos: Linux com Docker (e placa NVIDIA com o NVIDIA Container Toolkit, para a prova virtual), domínio apontando para o servidor e portas 80 e 443 abertas.

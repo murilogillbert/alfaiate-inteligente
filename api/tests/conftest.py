@@ -21,7 +21,14 @@ import pytest  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def sem_limite_entre_testes():
-    from app import routes_billing, routes_public, routes_store
+    from sqlalchemy import delete
 
-    for limiter in (routes_store.auth_limit, routes_public.job_limit, routes_billing.webhook_limit):
-        limiter.hits.clear()
+    from app import routes_public
+    from app.db import Session, init_db
+    from app.models import Hit
+
+    routes_public.job_limit.hits.clear()
+    init_db()
+    with Session() as session:
+        session.execute(delete(Hit))
+        session.commit()

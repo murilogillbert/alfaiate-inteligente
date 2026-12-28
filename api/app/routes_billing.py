@@ -8,7 +8,7 @@ from .models import Order, Store, new_id
 from .schemas import NewOrder
 
 router = APIRouter(prefix="/api")
-webhook_limit = security.RateLimiter(limit=120, seconds=60)
+webhook_limit = security.SharedRateLimiter("webhook", limit=120, seconds=60)
 MAX_PENDING = 5
 
 

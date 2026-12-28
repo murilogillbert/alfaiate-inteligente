@@ -1,0 +1,88 @@
+# Só o processamento, na sua máquina (ou num servidor com GPU). O banco fica no Supabase
+# e o painel na Vercel:  docker compose --env-file .env.pc -f docker-compose.pc.yml up -d --build
+name: virfi-pc
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+x-env: &env
+  ROLE: processamento
+  DATABASE_URL: ${DATABASE_URL:?defina DATABASE_URL no .env.pc}
+  # Endereço do painel na Vercel: é de onde vem a página de demonstração
+  PUBLIC_URL: ${PUBLIC_URL:?defina PUBLIC_URL no .env.pc}
+  SUPABASE_URL: ${SUPABASE_URL:-}
+  SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+  CLIENT_IP_HEADER: cf-connecting-ip
+  TRYON_ENABLED: ${TRYON_ENABLED:-0}
+  DATA_DIR: /data
+  OMP_NUM_THREADS: "4"
+
+x-app: &app
+  build: ./api
+  image: virfi-api
+  environment: *env
+  volumes:
+    - appdata:/data
+  restart: unless-stopped
+  logging: *logs
+
+services:
+  api:
+    <<: *app
+    mem_limit: 1g
+    cpus: 2
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${PORTA_LOCAL:-8089}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    mem_limit: 3g
+    cpus: 4
+    command: python -m app.worker
+
+  # Endereço público com HTTPS, sem abrir portas no roteador
+  tunel:
+    profiles: ["tunel"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logs
+
+  tryon:
+    profiles: ["tryon"]
+    build:
+      context: .
+      dockerfile: tryon/Dockerfile
+    image: virfi-tryon
+    environment:
+      <<: *env
+      VRAM_FRACTION: ${VRAM_FRACTION:-0.8}
+    mem_limit: 6g
+    cpus: 4
+    logging: *logs
+    volumes:
+      - appdata:/data
+      - ./models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: on-failure:3
+
+volumes:
+  appdata:

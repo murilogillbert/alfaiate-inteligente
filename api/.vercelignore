@@ -1,0 +1,8 @@
+# Só a gestão vai para a Vercel
+app/body
+app/worker.py
+app/calibrate.py
+pesos
+tests
+Dockerfile
+requirements-processamento.txt

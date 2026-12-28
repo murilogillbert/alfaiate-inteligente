@@ -1,0 +1,9 @@
+# Sistema completo: gestão mais o que processa as fotos (Docker).
+-r requirements.txt
+anny==0.6.2
+mediapipe==0.10.35
+numpy
+scipy
+opencv-python-headless
+uvicorn[standard]
+pytest

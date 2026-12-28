@@ -1,14 +1,8 @@
-anny==0.6.2
-mediapipe==0.10.35
-numpy
-scipy
-pillow
-opencv-python-headless
+# Gestão (painel, pagamento, snippet). É o que a Vercel instala.
 fastapi
-uvicorn[standard]
 python-multipart
 sqlalchemy
 psycopg[binary]
 itsdangerous
-pytest
+pillow
 httpx

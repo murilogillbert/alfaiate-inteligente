@@ -10,3 +10,6 @@ __pycache__/
 *.task
 /backups/
 api/pesos/*.pt
+.env.*
+!.env*.example
+!.env.*.example
