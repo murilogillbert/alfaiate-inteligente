@@ -86,7 +86,31 @@ ul.plain li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pad
 ul.plain li span:first-child { margin-right: auto; }
 [hidden] { display: none !important; }
 
+/* guia de instalação */
+.intro { background: var(--brand); color: #fff; border-color: var(--brand); }
+.guide-step h2 { display: flex; align-items: center; gap: 10px; }
+.num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--brand); color: #fff; font-size: 14px; }
+.customize { display: grid; grid-template-columns: 1fr 260px; gap: 24px; }
+.preview { margin: 12px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
+.mock { position: relative; height: 340px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); padding: 16px; overflow: hidden; }
+.mock i { display: block; height: 12px; margin-bottom: 10px; border-radius: 6px; background: var(--line); }
+.mock i:first-child { height: 150px; border-radius: 10px; }
+.mock i:last-of-type { width: 60%; }
+#preview-button { position: absolute; max-width: calc(100% - 24px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 10px 16px; border-radius: 24px; font-weight: 600; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+.inline-check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.inline-check input { width: 18px; height: 18px; flex: none; margin: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.pills button { background: var(--surface); color: var(--brand); border-color: #c4c7cf; border-radius: 20px; padding: 7px 14px; font-size: 14px; }
+.pills button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+.how-to { padding-left: 20px; }
+.how-to li { margin: 5px 0; }
+details { margin-top: 10px; }
+summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.help { background: var(--bg); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+a.button { display: inline-block; padding: 10px 18px; border-radius: 8px; background: var(--brand); color: #fff; font-weight: 600; text-decoration: none; }
+
 @media (max-width: 640px) {
+  .customize { grid-template-columns: 1fr; }
   header { padding: 10px 16px; }
   section { padding: 16px; }
   .row input { width: 100%; }

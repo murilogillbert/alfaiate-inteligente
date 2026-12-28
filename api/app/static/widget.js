@@ -1,7 +1,12 @@
 /* Virfi - recomendação de tamanho por foto.
    Botão flutuante:
      <script src=".../widget.js" data-store-key="pk_..." data-product-id="SKU" defer></script>
-   Cor dos botões (opcional): data-color="#aa3355"
+   Opcionais:
+     data-color="#aa3355"        cor do botão
+     data-text="Meu tamanho"     texto do botão
+     data-position="left"        canto esquerdo (padrão: direito)
+     data-bottom="90"            distância do rodapé em px, para não cobrir outro botão
+     data-hint="off"             não mostra o balão de apresentação
    Dentro de um bloco da página:
      <div id="virfi"></div>
      <script src=".../widget.js" data-store-key="pk_..." data-target="#virfi" defer></script> */
@@ -19,6 +24,9 @@
   const server = "__PROCESSAMENTO__";
   const api = (server.startsWith("http") ? server : origin) + "/api/public";
   if (!key) return;
+  const label = (script.dataset.text || "").trim().slice(0, 40) || "Descubra seu tamanho";
+  const side = script.dataset.position === "left" ? "left" : "right";
+  const bottom = Math.min(400, Math.max(0, parseInt(script.dataset.bottom, 10) || 20));
 
   const OFFLINE = "A medição está indisponível no momento. Tente novamente mais tarde.";
 
@@ -36,8 +44,14 @@
   };
 
   const VIEWS = {
-    front: { title: "Foto de frente", tip: "De frente para a câmera, pés na largura do quadril e braços um pouco afastados do corpo." },
-    side: { title: "Foto de lado", tip: "Vire de lado (90°), deixando só um ombro à mostra, pés juntos, braços soltos ao longo do corpo, olhando para a frente." },
+    front: {
+      title: "Foto de frente", tip: "De frente para a câmera, olhando para ela.",
+      checks: ["Pés na largura do quadril", "Braços um pouco afastados do corpo", "Cabeça e pés aparecendo", "Câmera na altura da cintura, a 3 m"],
+    },
+    side: {
+      title: "Foto de lado", tip: "Vire de lado (90°): só um ombro deve aparecer.",
+      checks: ["Pés juntos", "Braços soltos ao longo do corpo", "Olhando para a frente", "Mesma distância da primeira foto"],
+    },
   };
   // Contornos do guia da câmera (viewBox 100 x 200)
   const GUIDES = {
@@ -46,39 +60,115 @@
   };
   const figure = (view) => `<svg viewBox="0 0 100 200" aria-hidden="true">${GUIDES[view]}</svg>`;
 
+  // Ícones: conteúdo fixo deste arquivo
+  const icon = (paths) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+  const ICONS = {
+    tape: icon('<rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/>'),
+    camera: icon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    upload: icon('<path d="M12 16V4M7 9l5-5 5 5M4 17v3h16v-3"/>'),
+    shirt: icon('<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'),
+    space: icon('<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>'),
+    lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  };
+
   // Shadow DOM: o CSS da loja não interfere no widget e vice-versa
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
     <style>
-      :host { all: initial; display: block; --c: ${color}; --on: ${onColor}; }
-      * { box-sizing: border-box; font-family: system-ui, sans-serif; }
-      .fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; border: 0; border-radius: 28px;
-             padding: 14px 20px; background: var(--c); color: var(--on); font-size: 15px; cursor: pointer;
-             box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-      .panel { background: #fff; color: #1c1c1e; border-radius: 14px; padding: 18px; font-size: 14px; }
-      .floating .panel { position: fixed; right: 20px; bottom: 84px; z-index: 2147483000; width: min(380px, calc(100vw - 40px));
-             max-height: min(660px, calc(100vh - 110px)); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
-      .inline .panel { max-width: 440px; margin: 0 auto; border: 1px solid #e2e2e6; }
-      h2 { margin: 0 0 4px; font-size: 18px; } h3 { margin: 14px 0 6px; font-size: 15px; }
-      p { margin: 6px 0; line-height: 1.4; }
-      .muted { color: #6b6b72; font-size: 12px; }
-      label { display: block; margin: 10px 0 4px; font-weight: 600; }
-      input[type=number], select { width: 100%; margin-top: 4px; padding: 9px; border: 1px solid #c8c8cd; border-radius: 8px; font-size: 15px; }
-      .check { display: flex; gap: 8px; font-weight: 400; margin-top: 12px; line-height: 1.35; }
-      .btn { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid var(--c); border-radius: 8px; background: var(--c); color: var(--on); font-size: 14px; cursor: pointer; }
-      .btn.ghost { background: #fff; color: #2b3040; }
-      .link { border: 0; background: none; color: #2b3040; text-decoration: underline; cursor: pointer; padding: 6px 0; font-size: 13px; }
+      :host { all: initial; display: block; --c: ${color}; --on: ${onColor}; --ink: #17181c; --soft: #5f6470;
+              --line: #e3e4e9; --tint: #f5f6f8; --b: ${bottom}px; }
+      * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+      button { -webkit-tap-highlight-color: transparent; }
+
+      /* botão flutuante e balão */
+      .fab { position: fixed; ${side}: 20px; bottom: calc(var(--b) + env(safe-area-inset-bottom, 0px)); z-index: 2147483000;
+             display: flex; align-items: center; gap: 10px; min-height: 52px; max-width: calc(100vw - 40px); border: 0; border-radius: 26px;
+             padding: 0 22px 0 18px; background: var(--c); color: var(--on); font-size: 15px; font-weight: 600; cursor: pointer;
+             box-shadow: 0 6px 20px rgba(0,0,0,.22), 0 0 0 1px rgba(255,255,255,.35) inset; transition: transform .15s, box-shadow .15s;
+             animation: rise .35s ease-out both; }
+      .fab:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,.26), 0 0 0 1px rgba(255,255,255,.35) inset; }
+      .fab .ic { width: 22px; height: 22px; }
+      .hint { position: fixed; ${side}: 20px; bottom: calc(var(--b) + 64px + env(safe-area-inset-bottom, 0px)); z-index: 2147483000;
+              width: min(270px, calc(100vw - 40px)); background: #fff; color: var(--ink); border-radius: 14px; padding: 12px 36px 12px 14px;
+              font-size: 13px; line-height: 1.4; box-shadow: 0 8px 28px rgba(0,0,0,.18); cursor: pointer; animation: rise .35s ease-out both; }
+      .hint b { display: block; font-size: 14px; margin-bottom: 2px; }
+      .hint button { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: 0; background: none; color: var(--soft); font-size: 18px; cursor: pointer; }
+
+      /* painel */
+      .panel { display: flex; flex-direction: column; background: #fff; color: var(--ink); border-radius: 18px; font-size: 14px; overflow: hidden; }
+      .floating .panel { position: fixed; ${side}: 20px; bottom: calc(var(--b) + 64px); z-index: 2147483000; width: min(392px, calc(100vw - 40px));
+             max-height: min(680px, calc(100vh - var(--b) - 84px)); box-shadow: 0 18px 60px rgba(0,0,0,.24); animation: rise .25s ease-out both; }
+      .inline .panel { max-width: 460px; margin: 0 auto; border: 1px solid var(--line); }
+      .head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+      .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+      .brand .ic { color: var(--c); }
+      .close { margin-left: auto; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--tint); font-size: 20px; line-height: 1; cursor: pointer; color: var(--soft); }
+      .progress { display: flex; gap: 5px; margin-top: 10px; }
+      .progress i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+      .progress i.on { background: var(--c); }
+      .step { margin: 6px 0 0; font-size: 12px; color: var(--soft); }
+      .body { padding: 16px 18px 18px; overflow: auto; overscroll-behavior: contain; }
+
+      h2 { margin: 0 0 6px; font-size: 20px; line-height: 1.25; letter-spacing: -.2px; }
+      h2:focus { outline: none; }
+      p { margin: 8px 0; line-height: 1.45; }
+      .muted { color: var(--soft); font-size: 12.5px; }
+      .lead { color: var(--soft); }
+      .how { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
+      .how li { display: flex; gap: 12px; align-items: center; background: var(--tint); border-radius: 12px; padding: 10px 12px; line-height: 1.35; }
+      .how b { display: block; }
+      .how span { color: var(--soft); font-size: 12.5px; }
+      .private { display: flex; gap: 8px; align-items: flex-start; color: var(--soft); font-size: 12.5px; }
+
+      label, legend { display: block; margin: 12px 0 0; padding: 0; font-weight: 600; font-size: 13.5px; }
+      input[type=number] { width: 100%; margin-top: 5px; padding: 11px 12px; border: 1px solid #c9cbd2; border-radius: 10px; font-size: 16px; color: inherit; background: #fff; }
+      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      fieldset { border: 0; margin: 14px 0 0; padding: 0; min-width: 0; }
+      legend { margin: 0; }
+      .choices { display: flex; gap: 6px; margin-top: 6px; }
+      .choices label { flex: 1; position: relative; margin: 0; }
+      .choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+      .choices span { display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 6px; text-align: center; border: 1px solid #c9cbd2; border-radius: 10px; font-weight: 500; cursor: pointer; }
+      .choices input:checked + span { border: 2px solid var(--c); background: var(--tint); font-weight: 700; }
+      .choices input:focus-visible + span { outline: 3px solid #6b8cff; outline-offset: 2px; }
+      .check { display: flex; gap: 10px; font-weight: 400; margin-top: 14px; line-height: 1.4; font-size: 13px; }
+      .check input { width: 18px; height: 18px; flex: none; margin: 1px 0 0; accent-color: var(--c); }
+      a { color: inherit; }
+
+      .btn { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; min-height: 46px; padding: 10px 14px;
+             border: 1px solid var(--c); border-radius: 12px; background: var(--c); color: var(--on); font-size: 15px; font-weight: 600; cursor: pointer; }
+      .btn.ghost { background: #fff; color: #262a36; border-color: #c9cbd2; margin-top: 8px; }
+      .link { display: block; margin: 8px auto 0; border: 0; background: none; color: var(--soft); text-decoration: underline; cursor: pointer; padding: 6px; font-size: 13px; }
       button:disabled { opacity: .5; cursor: default; }
-      .example { display: flex; justify-content: center; }
-      .example svg { height: 150px; fill: #eceef3; stroke: #555b68; stroke-width: 1.5; }
-      .shots { display: flex; gap: 10px; }
-      .shots figure { flex: 1; margin: 0; text-align: center; }
-      .shots img { width: 100%; height: 190px; object-fit: contain; background: #f4f4f6; border-radius: 8px; }
-      .size { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #e2e2e6; border-radius: 8px; margin: 6px 0; }
-      .warn { background: #fff4d6; border-radius: 8px; padding: 8px 10px; }
-      .error { background: #fde2e1; border-radius: 8px; padding: 8px 10px; }
-      img.preview { width: 100%; border-radius: 8px; }
+
+      .guide { display: flex; gap: 14px; align-items: center; margin: 12px 0; background: var(--tint); border-radius: 14px; padding: 12px; }
+      .guide > svg { width: 76px; height: 152px; flex: none; fill: #dfe2ea; stroke: #4c5261; stroke-width: 1.8; }
+      .guide ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; line-height: 1.35; }
+      .guide li { position: relative; padding-left: 20px; }
+      .guide li::before { content: "✓"; position: absolute; left: 0; color: #1f7a3d; font-weight: 700; }
+      .shots { display: flex; gap: 10px; margin: 10px 0; }
+      .shots figure { flex: 1; margin: 0; text-align: center; font-size: 12.5px; color: var(--soft); }
+      .shots img { display: block; width: 100%; height: 200px; object-fit: contain; background: var(--tint); border-radius: 12px; margin-bottom: 4px; }
+
+      .size { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+      .best { text-align: center; border: 2px solid var(--c); border-radius: 16px; padding: 14px; margin: 10px 0 6px; }
+      .best em { display: block; font-style: normal; font-size: 13px; color: var(--soft); }
+      .best strong { display: block; font-size: 48px; line-height: 1.15; }
+      .meter { height: 6px; border-radius: 3px; background: var(--line); margin: 6px auto; max-width: 200px; overflow: hidden; }
+      .meter i { display: block; height: 100%; background: var(--c); }
+      .warn, .error { border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+      .warn { background: #fff4d6; } .error { background: #fdecea; }
+      img.preview { width: 100%; border-radius: 12px; }
+      details { margin-top: 14px; border-top: 1px solid var(--line); } summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+      .measures { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .measures div { background: var(--tint); border-radius: 10px; padding: 8px 10px; }
+      .measures span { display: block; font-size: 12px; color: var(--soft); }
+      .center { text-align: center; }
+      .spinner { width: 46px; height: 46px; margin: 28px auto; border: 4px solid var(--line); border-top-color: var(--c); border-radius: 50%; animation: spin 1s linear infinite; }
+
+      /* câmera */
       .camera { position: fixed; inset: 0; z-index: 2147483001; background: #000; color: #fff; display: flex; flex-direction: column; }
       .stage { position: relative; flex: 1; min-height: 0; }
       .stage video { width: 100%; height: 100%; object-fit: contain; }
@@ -86,41 +176,31 @@
       .stage svg { position: absolute; left: 0; top: 3%; width: 100%; height: 94%; fill: none; stroke: #fff; stroke-width: 1;
                    stroke-dasharray: 4 3; opacity: .7; pointer-events: none; }
       .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-               font-size: 120px; font-weight: 700; text-shadow: 0 2px 12px #000; pointer-events: none; }
-      .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 10px; }
+               font-size: 140px; font-weight: 700; text-shadow: 0 2px 12px #000; pointer-events: none; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
       .bar p { width: 100%; text-align: center; margin: 0; }
-      .bar button, .bar select { padding: 11px 16px; border: 0; border-radius: 8px; font-size: 14px; cursor: pointer; }
-      .bar select { width: auto; margin: 0; }
+      .bar button, .bar select { min-height: 46px; padding: 10px 16px; border: 0; border-radius: 10px; font-size: 14px; cursor: pointer; }
       .bar .shoot { background: #fff; color: #000; font-weight: 700; }
+
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
       [hidden] { display: none !important; }
       :focus-visible { outline: 3px solid #6b8cff; outline-offset: 2px; }
-      h2:focus { outline: none; }
-      .top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-      .progress { flex: 1; display: flex; gap: 4px; }
-      .progress i { flex: 1; height: 4px; border-radius: 2px; background: #e2e2e6; }
-      .progress i.on { background: var(--c); }
-      .close { margin-left: auto; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #6b6b72; padding: 2px 6px; }
-      .spinner { width: 42px; height: 42px; margin: 24px auto; border: 4px solid #e2e2e6; border-top-color: var(--c); border-radius: 50%; animation: spin 1s linear infinite; }
-      @keyframes spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
-      .center { text-align: center; }
-      .best { text-align: center; border: 2px solid var(--c); border-radius: 12px; padding: 12px; margin: 8px 0; }
-      .best strong { display: block; font-size: 42px; line-height: 1.15; }
-      details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
-      .measures { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-      .measures div { background: #f4f4f6; border-radius: 8px; padding: 7px 10px; }
-      .measures span { display: block; font-size: 12px; color: #6b6b72; }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .spinner { animation: spin 4s linear infinite !important; } }
       @media (max-width: 480px) {
-        .floating .panel { left: 0; right: 0; bottom: 0; width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; }
+        .floating .panel { left: 0; right: 0; bottom: 0; width: 100%; max-height: 94vh; max-height: 94dvh; border-radius: 20px 20px 0 0; }
         .floating .fab[aria-expanded="true"] { display: none; }
-        input[type=number], select { font-size: 16px; }
+        .fab { min-height: 48px; font-size: 14px; ${side}: 14px; }
+        .hint { ${side}: 14px; }
       }
     </style>
     <div class="${target ? "inline" : "floating"}">
-      <button class="fab" type="button" aria-expanded="false">Qual é o meu tamanho?</button>
-      <section class="panel" role="dialog" aria-label="Alfaiate Inteligente" hidden></section>
+      <div class="hint" hidden><b>Não sabe qual tamanho pedir?</b>Duas fotos e, em cerca de 2 minutos, indicamos o seu.<button type="button" aria-label="Dispensar">×</button></div>
+      <button class="fab" type="button" aria-expanded="false" aria-haspopup="dialog">${ICONS.tape}<span></span></button>
+      <section class="panel" role="dialog" aria-label="Descubra seu tamanho" hidden></section>
       <div class="camera" role="dialog" aria-label="Câmera" hidden></div>
     </div>`;
+  root.querySelector(".fab span").textContent = label;
 
   const $ = (sel) => root.querySelector(sel);
   const fab = $(".fab"), panel = $(".panel"), camera = $(".camera");
@@ -135,6 +215,10 @@
     b.type = "button";
     b.addEventListener("click", onClick);
     return b;
+  };
+  const withIcon = (node, markup) => {
+    node.insertAdjacentHTML("afterbegin", markup);
+    return node;
   };
   const html = (markup, cls) => {
     const node = el("div", "", cls);
@@ -152,24 +236,28 @@
     return u;
   };
   let opened = false;  // não rouba o foco da página antes de a pessoa interagir
+  const STEPS = ["Seus dados", "Foto de frente", "Foto de lado", "Conferir e enviar"];
   const screen = (step, ...nodes) => {
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
-    const top = el("div", "", "top");
-    if (step) {
-      const bar = el("div", "", "progress");
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `Passo ${step} de 4`);
-      for (let i = 1; i <= 4; i++) bar.append(el("i", "", i <= step ? "on" : ""));
-      top.append(bar);
-    }
+    const head = el("div", "", "head");
+    const brand = el("div", "", "brand");
+    brand.append(html(ICONS.tape).firstChild, el("span", "Provador de medidas"));
     if (!target) {
       const close = button("×", () => toggle(), "close");
       close.setAttribute("aria-label", "Fechar");
-      top.append(close);
+      brand.append(close);
     }
-    panel.replaceChildren(top, ...nodes.filter(Boolean));
-    panel.scrollTop = 0;
+    head.append(brand);
+    if (step) {
+      const bar = el("div", "", "progress");
+      bar.setAttribute("aria-hidden", "true");
+      for (let i = 1; i <= STEPS.length; i++) bar.append(el("i", "", i <= step ? "on" : ""));
+      head.append(bar, el("p", `Passo ${step} de ${STEPS.length} · ${STEPS[step - 1]}`, "step"));
+    }
+    const body = el("div", "", "body");
+    body.append(...nodes.filter(Boolean));
+    panel.replaceChildren(head, body);
     const title = panel.querySelector("h2");
     if (title && opened) {
       title.tabIndex = -1;
@@ -177,24 +265,40 @@
     }
   };
 
+  // ---------- apresentação ----------
+  const introStep = () => {
+    const how = html(`
+      <ul class="how">
+        <li>${ICONS.shirt}<div><b>Vista uma roupa justa</b><span>Quanto mais justa, mais preciso o resultado.</span></div></li>
+        <li>${ICONS.space}<div><b>Separe um espaço de 3 metros</b><span>Fundo liso, boa luz e o corpo inteiro visível.</span></div></li>
+        <li>${ICONS.camera}<div><b>Duas fotos: frente e lado</b><span>A câmera tem contagem regressiva; não precisa de ajuda.</span></div></li>
+      </ul>`);
+    screen(0,
+      el("h2", "Ache seu tamanho sem fita métrica"),
+      el("p", "Informe altura e peso, tire duas fotos e veja o tamanho indicado para você.", "lead"),
+      how,
+      html(`${ICONS.lock}<span>Suas fotos são usadas só para o cálculo e apagadas em seguida. <a href="${origin}/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></span>`, "private"),
+      button("Começar", dataStep),
+    );
+  };
+
   // ---------- passo 1: dados ----------
+  const choices = (name, title, options) =>
+    `<fieldset><legend>${title}</legend><div class="choices">${options.map(([value, text]) =>
+      `<label><input type="radio" name="${name}" value="${value}" required><span>${text}</span></label>`).join("")}</div></fieldset>`;
+
   const dataStep = () => {
     const form = html(`
       <form>
-        <h2>Descubra o seu tamanho</h2>
-        <p>Informe seus dados e tire duas fotos de corpo inteiro.</p>
-        <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" inputmode="numeric" required></label>
-        <label>Peso (kg)<input name="weight_kg" type="number" min="30" max="250" step="0.1" inputmode="decimal" required></label>
-        <label>Modelagem do corpo
-          <select name="sex" required><option value="">Selecione</option><option value="female">Feminina</option><option value="male">Masculina</option></select>
-        </label>
-        <label>Roupa de cima nas fotos
-          <select name="top_fit" required><option value="">Selecione</option><option value="justa">Justa ou sem camisa</option><option value="normal">Normal</option><option value="larga">Larga</option></select>
-        </label>
-        <label>Roupa de baixo nas fotos
-          <select name="bottom_fit" required><option value="">Selecione</option><option value="justa">Justa</option><option value="normal">Normal</option><option value="larga">Larga</option></select>
-        </label>
-        <p class="muted">Roupa justa dá o resultado mais preciso.</p>
+        <h2>Conte um pouco sobre você</h2>
+        <div class="pair">
+          <label>Altura (cm)<input name="height_cm" type="number" min="120" max="220" inputmode="numeric" placeholder="ex.: 170" required></label>
+          <label>Peso (kg)<input name="weight_kg" type="number" min="30" max="250" step="0.1" inputmode="decimal" placeholder="ex.: 68" required></label>
+        </div>
+        ${choices("sex", "Modelagem do corpo", [["female", "Feminina"], ["male", "Masculina"]])}
+        ${choices("top_fit", "Roupa de cima nas fotos", [["justa", "Justa ou sem camisa"], ["normal", "Normal"], ["larga", "Larga"]])}
+        ${choices("bottom_fit", "Roupa de baixo nas fotos", [["justa", "Justa"], ["normal", "Normal"], ["larga", "Larga"]])}
+        <p class="muted">Informe a roupa que você vai usar nas fotos: isso ajusta o cálculo.</p>
         <button class="btn" type="submit">Continuar</button>
       </form>`).querySelector("form");
     for (const name of Object.keys(person)) form.elements[name].value = person[name];
@@ -220,15 +324,15 @@
       photos[view] = input.files[0];
       next(view);
     });
+    const guide = html(`${figure(view)}<ul>${VIEWS[view].checks.map((t) => `<li>${t}</li>`).join("")}</ul>`, "guide");
     screen(
       view === "front" ? 2 : 3,
       el("h2", VIEWS[view].title),
       message && el("p", message, "error"),
-      html(figure(view), "example"),
-      el("p", VIEWS[view].tip),
-      el("p", "Use um fundo liso. Câmera na altura da cintura, a cerca de 3 metros, com o corpo inteiro aparecendo.", "muted"),
-      navigator.mediaDevices?.getUserMedia && button("Tirar foto agora", () => openCamera(view)),
-      button("Enviar foto do aparelho", () => input.click(), "btn ghost"),
+      el("p", VIEWS[view].tip, "lead"),
+      guide,
+      navigator.mediaDevices?.getUserMedia && withIcon(button("Tirar foto agora", () => openCamera(view)), ICONS.camera),
+      withIcon(button("Enviar foto do aparelho", () => input.click(), "btn ghost"), ICONS.upload),
       input,
       button("Voltar", () => (view === "front" ? dataStep() : photoStep("front")), "link"),
     );
@@ -337,7 +441,7 @@
       const box = el("figure");
       const img = el("img");
       img.alt = VIEWS[view].title;
-      box.append(img, button("Trocar", () => {
+      box.append(img, el("span", VIEWS[view].title), button("Refazer esta", () => {
         photos[view] = null;
         photoStep(view);
       }, "link"));
@@ -354,7 +458,7 @@
       event.preventDefault();
       send();
     });
-    screen(4, el("h2", "Confira as fotos"), el("p", "O corpo inteiro precisa aparecer, da cabeça aos pés."), shots, form);
+    screen(4, el("h2", "Ficaram boas?"), el("p", "Confira se o corpo aparece inteiro, da cabeça aos pés, sem cortes.", "lead"), shots, form);
     shots.querySelectorAll("img").forEach((img, i) => { img.src = url(photos[i ? "side" : "front"]); });
   };
 
@@ -375,8 +479,12 @@
     data.append("side", photos.side, "lado.jpg");
     data.append("product_id", productId);
     data.append("consent", "true");
-    screen(0, el("h2", "Analisando suas fotos…", "center"), el("div", "", "spinner"),
-      el("p", "Isso pode levar até um minuto. Não feche esta tela.", "center muted"));
+    const status = el("p", "Enviando as fotos…", "center lead");
+    status.setAttribute("role", "status");
+    screen(0, el("h2", "Calculando suas medidas", "center"), el("div", "", "spinner"), status,
+      el("p", "Leva até um minuto. Não feche esta tela.", "center muted"));
+    const later = [[4000, "Localizando o corpo nas fotos…"], [12000, "Calculando as medidas…"], [30000, "Quase lá…"]]
+      .map(([ms, text]) => setTimeout(() => { status.textContent = text; }, ms));
     try {
       jobId = (await (await call("/measurements", { method: "POST", body: data })).json()).job_id;
       show(await wait(jobId));
@@ -385,9 +493,12 @@
         0,
         el("h2", "Não deu certo"),
         el("p", error.message, "error"),
+        el("p", "Costuma ajudar: fundo liso, luz de frente e o corpo inteiro na foto.", "muted"),
         button("Revisar fotos", reviewStep),
-        button("Voltar ao início", dataStep, "btn ghost"),
+        button("Voltar aos dados", dataStep, "btn ghost"),
       );
+    } finally {
+      later.forEach(clearTimeout);
     }
   };
 
@@ -424,15 +535,18 @@
 
   const show = (job) => {
     const { measurements, warnings, confidence } = job.result;
-    const nodes = [el("h2", "Seu resultado"), el("p", `Confiança da leitura: ${confidence}`, "muted")];
-    warnings.forEach((w) => nodes.push(el("p", w, "warn")));
+    const nodes = [el("h2", "Seu resultado")];
     const found = job.recommendations.filter((r) => r.sizes.length);
-    if (!found.length) nodes.push(el("p", "Nenhum tamanho desta loja teve boa compatibilidade. Veja as suas medidas abaixo.", "warn"));
+    if (!found.length) nodes.push(el("p", "Nenhum tamanho desta loja teve boa compatibilidade com as suas medidas. Compare-as com a tabela da peça.", "warn"));
     found.forEach((product) => {
       const [first, ...others] = product.sizes.slice(0, 3);
       const best = el("div", "", "best");
-      best.append(el("span", product.name), el("strong", first.size),
-        el("span", [`${first.compatibility}% de compatibilidade`, ...first.notes].join(" · ")));
+      const meter = el("div", "", "meter");
+      const fill = el("i");
+      fill.style.width = `${first.compatibility}%`;
+      meter.append(fill);
+      best.append(el("em", `${product.name} · seu tamanho`), el("strong", first.size), meter,
+        el("span", `${first.compatibility}% de compatibilidade`), el("em", first.notes.join(" · ")));
       nodes.push(best);
       others.forEach((s) => {
         const row = el("div", "", "size");
@@ -441,6 +555,8 @@
       });
       if (tryon && product.product_id === productId) nodes.push(tryOnButton(product));
     });
+    warnings.forEach((w) => nodes.push(el("p", w, "warn")));
+    nodes.push(el("p", `Confiança da leitura: ${confidence}. As medidas são estimativas.`, "muted"));
     const details = el("details");
     details.open = !found.length;
     const grid = el("div", "", "measures");
@@ -462,15 +578,31 @@
         }
         forget();
         Object.keys(person).forEach((k) => { person[k] = ""; });
-        screen(0, el("h2", "Dados apagados"), button("Começar de novo", dataStep));
+        screen(0, el("h2", "Dados apagados"), el("p", "Suas medidas foram removidas.", "lead"), button("Começar de novo", introStep));
       }, "link"),
     );
     screen(0, ...nodes);
   };
 
   // ---------- abertura ----------
+  const hint = $(".hint");
+  const HINT_KEY = "virfi-dica";
+  const dismissHint = () => {
+    hint.hidden = true;
+    try { localStorage.setItem(HINT_KEY, "1"); } catch { /* armazenamento bloqueado pelo navegador */ }
+  };
+  const offerHint = () => {
+    if (target || script.dataset.hint === "off") return;
+    try { if (localStorage.getItem(HINT_KEY)) return; } catch { return; }
+    setTimeout(() => { if (panel.hidden) hint.hidden = false; }, 2500);
+    setTimeout(() => { hint.hidden = true; }, 14000);
+  };
+  hint.querySelector("button").addEventListener("click", (event) => { event.stopPropagation(); dismissHint(); });
+  hint.addEventListener("click", () => toggle());
+
   const toggle = () => {
     opened = true;
+    dismissHint();
     panel.hidden = !panel.hidden;
     fab.setAttribute("aria-expanded", String(!panel.hidden));
     if (panel.hidden) {
@@ -503,9 +635,15 @@
       .then((res) => res.json())
       .then((config) => {
         if (!config.available) return host.remove(); // sem créditos: não mostra nada
+        // Página de um produto sem tabela cadastrada: não há o que recomendar
+        if (productId && !config.product) {
+          host.remove();
+          return console.warn(`Virfi: o produto "${productId}" não está cadastrado no painel.`);
+        }
         tryon = config.tryon;
         if (config.product && config.product.sex !== "unisex") person.sex = config.product.sex;
-        mount(dataStep);
+        mount(introStep);
+        offerHint();
       });
   // Chave ou site não autorizado continuam sem mostrar nada; servidor fora do ar avisa o cliente
   load().catch((error) => {

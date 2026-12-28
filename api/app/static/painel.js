@@ -335,6 +335,18 @@ async function importCsv(file) {
 
 // ---------- instalação ----------
 const attr = (v) => v.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+const DEFAULT_TEXT = "Descubra seu tamanho";
+let platform = "html";
+
+const HOW_TO = {
+  html: ["Escolha um produto, se a página for de uma peça específica.", "Cole o código antes de </body>.", "Salve e publique a página."],
+  shopify: ["Cadastre aqui cada produto usando como código o final do endereço dele na loja (em /products/camisa-linho, o código é camisa-linho).",
+    "No admin da Shopify: Loja virtual > Temas > Editar código > layout/theme.liquid.", "Cole o código antes de </body> e salve. Ele vale para todas as páginas de produto."],
+  woo: ["Cadastre aqui cada produto com o mesmo SKU do WooCommerce.",
+    "Cole o código num plugin de trechos de código (como o Code Snippets) ou no functions.php do tema filho.", "Ative: o botão aparece nas páginas de produto que têm SKU."],
+  other: ["Procure na sua plataforma o campo para scripts ou HTML personalizado.", "Cole o código. Sem produto escolhido, o botão recomenda entre todos os produtos cadastrados.",
+    "Para recomendar a peça da página, peça ao desenvolvedor para preencher data-product-id com o código do produto."],
+};
 
 function showSnippets() {
   const select = $("#snippet-product");
@@ -345,16 +357,62 @@ function showSnippets() {
   writeSnippets();
 }
 
+function buttonOptions() {
+  return {
+    text: $("#text").value.trim(),
+    color: $("#color").value,
+    position: $("#position").value,
+    bottom: String(Math.min(400, Math.max(0, parseInt($("#bottom").value, 10) || 0))),
+    hint: $("#hint").checked ? "" : "off",
+  };
+}
+
 function writeSnippets() {
   const code = $("#snippet-product").value;
-  const base = store.snippet.replace(" defer></script>", "");
-  const color = $("#color").value;
-  const product = (code ? ` data-product-id="${attr(code)}"` : "") + (color === "#1f2a44" ? "" : ` data-color="${color}"`);
-  $("#snippet").value = `${base}${product} defer></script>`;
-  $("#snippet-inline").value = `<div id="virfi"></div>\n${base}${product} data-target="#virfi" defer></script>`;
-  const query = new URLSearchParams({ key: store.public_key, product: code, color });
+  const o = buttonOptions();
+  const src = store.snippet.match(/src="([^"]+)"/)[1];
+  const data = { "store-key": store.public_key };
+  if (o.color !== "#1f2a44") data.color = o.color;
+  if (o.text && o.text !== DEFAULT_TEXT) data.text = o.text;
+  if (o.position === "left") data.position = "left";
+  if (o.bottom !== "20") data.bottom = o.bottom;
+  if (o.hint) data.hint = o.hint;
+  const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${attr(v)}"`).join("");
+  const tag = (extra) => `<script src="${src}"${attrs}${extra} defer></script>`;
+  const product = code ? ` data-product-id="${attr(code)}"` : "";
+
+  const snippets = {
+    html: tag(product),
+    other: tag(product),
+    shopify: tag('{% if product %} data-product-id="{{ product.handle }}"{% endif %}'),
+    // Em PHP, o "%" do restante do código precisa ser dobrado para o printf
+    woo: `add_action('wp_footer', function () {
+  if (!function_exists('is_product') || !is_product()) return;
+  $produto = wc_get_product(get_the_ID());
+  if (!$produto || !$produto->get_sku()) return;
+  printf('${tag(' data-product-id="\u0000"').replaceAll("'", "&#39;").replaceAll("%", "%%").replace("\u0000", "%s")}',
+    esc_attr($produto->get_sku()));
+});`,
+  };
+  $("#snippet").value = snippets[platform];
+  $("#product-picker").hidden = !["html", "other"].includes(platform);
+  $("#inline-box").hidden = !["html", "other"].includes(platform);
+  $("#snippet-inline").value = `<div id="virfi"></div>\n${tag(`${product} data-target="#virfi"`)}`;
+  $("#how-to").replaceChildren(...HOW_TO[platform].map((text) => node("li", text)));
+
+  const query = new URLSearchParams({ key: store.public_key, product: code, color: o.color, text: o.text,
+    position: o.position, bottom: o.bottom, hint: o.hint });
   $("#try").href = `/demo?${query}`;
   $("#try-inline").href = `/demo?${query}&inline=1`;
+
+  const preview = $("#preview-button");
+  preview.textContent = o.text || DEFAULT_TEXT;
+  preview.style.background = o.color;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(o.color.slice(i, i + 2), 16));
+  preview.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
+  preview.style.left = o.position === "left" ? "12px" : "auto";
+  preview.style.right = o.position === "left" ? "auto" : "12px";
+  preview.style.bottom = `${12 + Math.min(120, Number(o.bottom) / 2)}px`;
 }
 
 // ---------- créditos ----------
@@ -433,7 +491,14 @@ document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("clic
   for (const id of ["login", "register", "forgot"]) $(`#${id}`).hidden = id !== b.dataset.auth;
 }));
 $("#message").addEventListener("click", () => say(""));
-$("#color").addEventListener("input", writeSnippets);
+for (const id of ["#color", "#text", "#position", "#bottom", "#hint"]) $(id).addEventListener("input", writeSnippets);
+$("#platforms").addEventListener("click", (event) => {
+  const chosen = event.target.closest("[data-platform]");
+  if (!chosen) return;
+  platform = chosen.dataset.platform;
+  for (const b of $("#platforms").children) b.setAttribute("aria-pressed", String(b === chosen));
+  writeSnippets();
+});
 onSubmit("#forgot", async (form) => {
   const res = await api("/auth/forgot", { method: "POST", json: Object.fromEntries(new FormData(form)) });
   form.hidden = true;

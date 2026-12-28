@@ -97,6 +97,16 @@
               <label>Foto da peça estendida, sem modelo (prova virtual)<input name="image" type="file" accept="image/*"></label>
             </div>
             <h4>Tabela de medidas do corpo, em cm</h4>
+            <details class="help">
+              <summary>Como preencher a tabela</summary>
+              <p>Informe o <strong>corpo que cada tamanho veste</strong>, não a medida da peça esticada. Ex.: M veste busto de 88 a 94 cm. Se o fornecedor só passou medidas da peça, peça a tabela de corpo.</p>
+              <ul>
+                <li><strong>Busto/tórax:</strong> na parte mais larga do peito, com a fita na horizontal.</li>
+                <li><strong>Cintura:</strong> na parte mais fina do tronco, um pouco acima do umbigo.</li>
+                <li><strong>Quadril:</strong> na parte mais larga do bumbum.</li>
+              </ul>
+              <p>Deixe em branco a medida que não influencia a peça (quadril numa camiseta curta, por exemplo). Use faixas encostadas entre os tamanhos, sem buracos.</p>
+            </details>
             <div class="scroll">
               <table class="sizes">
                 <thead><tr><th>Tamanho</th><th>Busto/tórax</th><th>Cintura</th><th>Quadril</th><th></th></tr></thead>
@@ -119,29 +129,71 @@
       </div>
 
       <div data-tab="instalar" hidden>
-        <section>
-          <h2>Botão flutuante</h2>
-          <p>Cole antes de <code>&lt;/body&gt;</code>. Escolha um produto para recomendar o tamanho daquela peça.</p>
-          <div class="grid">
-            <label>Produto<select id="snippet-product"></select></label>
-            <label>Cor dos botões (a mesma da sua loja)<input id="color" type="color" value="#1f2a44"></label>
-          </div>
-          <textarea id="snippet" readonly rows="3"></textarea>
-          <p><button type="button" data-copy="#snippet">Copiar</button> <a id="try" target="_blank" rel="noopener">Testar este código</a></p>
+        <section class="intro">
+          <h2>Coloque o provador na sua loja</h2>
+          <p>Quatro passos. Depois de instalado, seu cliente vê um botão, tira duas fotos e recebe o tamanho indicado da sua tabela.</p>
         </section>
-        <section>
-          <h2>Dentro da página</h2>
-          <p>Cole onde o formulário de fotos deve aparecer, por exemplo abaixo do botão de comprar.</p>
-          <textarea id="snippet-inline" readonly rows="4"></textarea>
-          <p><button type="button" data-copy="#snippet-inline">Copiar</button> <a id="try-inline" target="_blank" rel="noopener">Testar este código</a></p>
-          <p class="hint">A câmera só funciona em páginas com https. O widget não aparece quando a loja está sem créditos.</p>
-        </section>
-        <section>
+
+        <section class="guide-step">
           <form id="origins">
-            <h2>Sites autorizados</h2>
-            <label>Um por linha, ex.: https://sualoja.com.br<textarea name="origins" rows="3"></textarea></label>
+            <h2><span class="num">1</span>Autorize o endereço da sua loja</h2>
+            <p>Por segurança, o botão só funciona nos sites desta lista. Use o endereço exato que aparece no navegador, com e sem <code>www</code> se os dois abrirem.</p>
+            <label>Um por linha<textarea name="origins" rows="3" placeholder="https://www.sualoja.com.br"></textarea></label>
             <button>Salvar sites</button>
           </form>
+        </section>
+
+        <section class="guide-step">
+          <h2><span class="num">2</span>Deixe o botão com a cara da loja</h2>
+          <div class="customize">
+            <div>
+              <label>Texto do botão<input id="text" maxlength="40" placeholder="Descubra seu tamanho"></label>
+              <label>Cor (a mesma do seu botão de comprar)<input id="color" type="color" value="#1f2a44"></label>
+              <label>Canto da tela<select id="position"><option value="right">Direito</option><option value="left">Esquerdo</option></select></label>
+              <label>Distância do rodapé, em pixels<input id="bottom" type="number" min="0" max="400" value="20"></label>
+              <p class="hint">Se você usa um botão de WhatsApp ou chat no mesmo canto, troque o lado ou aumente a distância para 90.</p>
+              <label class="inline-check"><input id="hint" type="checkbox" checked>Mostrar o balão "Não sabe qual tamanho pedir?" na primeira visita</label>
+            </div>
+            <figure class="preview" aria-label="Prévia do botão na página">
+              <div class="mock"><i></i><i></i><i></i><span id="preview-button"></span></div>
+              <figcaption>Prévia</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="guide-step">
+          <h2><span class="num">3</span>Copie e cole o código</h2>
+          <div class="pills" id="platforms" role="group" aria-label="Onde fica a sua loja">
+            <button type="button" data-platform="html" aria-pressed="true">Site próprio (HTML)</button>
+            <button type="button" data-platform="shopify" aria-pressed="false">Shopify</button>
+            <button type="button" data-platform="woo" aria-pressed="false">WooCommerce</button>
+            <button type="button" data-platform="other" aria-pressed="false">Outra plataforma</button>
+          </div>
+          <ol id="how-to" class="how-to"></ol>
+          <label id="product-picker">Produto<select id="snippet-product"></select></label>
+          <textarea id="snippet" readonly rows="4" aria-label="Código para colar"></textarea>
+          <p><button type="button" data-copy="#snippet">Copiar</button></p>
+          <details id="inline-box">
+            <summary>Prefere o formulário dentro da página, abaixo do botão de comprar?</summary>
+            <p>Cole este código no lugar onde o formulário deve aparecer.</p>
+            <textarea id="snippet-inline" readonly rows="4" aria-label="Código para o formulário dentro da página"></textarea>
+            <p><button type="button" data-copy="#snippet-inline">Copiar</button> <a id="try-inline" target="_blank" rel="noopener">Testar este código</a></p>
+          </details>
+        </section>
+
+        <section class="guide-step">
+          <h2><span class="num">4</span>Teste antes de divulgar</h2>
+          <p><a id="try" class="button" target="_blank" rel="noopener">Abrir página de teste</a></p>
+          <p class="hint">Faça o teste pelo celular também: é por onde a maioria dos clientes compra. Cada medição concluída usa um crédito.</p>
+          <details>
+            <summary>O botão não apareceu?</summary>
+            <ul>
+              <li>Confira se há créditos disponíveis: sem créditos o botão fica escondido.</li>
+              <li>Confira se o endereço da loja está no passo 1, igual ao do navegador.</li>
+              <li>Em página de produto, o código em <code>data-product-id</code> precisa ser o mesmo cadastrado aqui. Produto sem cadastro não mostra o botão.</li>
+              <li>A câmera só abre em páginas com https.</li>
+            </ul>
+          </details>
         </section>
       </div>
 
